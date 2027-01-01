@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "name": "nome-do-servico",
+  "title": "Nome do serviço",
+  "description": "O que o agente pode fazer neste serviço.",
+  "detect": {
+    "type": "mcp",
+    "requiredTools": []
+  },
+  "actions": {
+    "read": [],
+    "write": [],
+    "delete": []
+  },
+  "defaults": {
+    "enabled": false,
+    "read": "allow",
+    "write": "ask",
+    "delete": "deny"
+  }
+}

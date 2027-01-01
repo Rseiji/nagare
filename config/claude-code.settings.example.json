@@ -1,0 +1,46 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^mcp__linear__(SearchEntities|RetrieveEntities|DescribeEntityTypes|GetCurrentUser|ListIssues|ListProjects|ListTeams|ListIssueLabels|QueryIssueActivity)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"Nagare [linear@linear:read] leitura\"}}'",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__linear__(CreateIssue|UpdateIssue|BulkUpdateIssue|PostComment|EditComment)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"Nagare [linear@linear:write] escrita\"}}'",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__linear__(DeleteIssue|DeleteComment)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Nagare [linear@linear:delete] exclusao\"}}'",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__linear__(?!(SearchEntities|RetrieveEntities|DescribeEntityTypes|GetCurrentUser|ListIssues|ListProjects|ListTeams|ListIssueLabels|QueryIssueActivity|CreateIssue|UpdateIssue|BulkUpdateIssue|PostComment|EditComment|DeleteIssue|DeleteComment)$)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"Nagare [linear@linear:other] acao fora da lista\"}}'",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

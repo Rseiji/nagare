@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "name": "linear",
+  "title": "Linear",
+  "description": "Lê, cria e atualiza issues e comentários no Linear.",
+  "detect": {
+    "type": "mcp",
+    "requiredTools": ["SearchEntities", "CreateIssue", "UpdateIssue"]
+  },
+  "actions": {
+    "read": [
+      "SearchEntities",
+      "RetrieveEntities",
+      "DescribeEntityTypes",
+      "GetCurrentUser",
+      "ListIssues",
+      "ListProjects",
+      "ListTeams",
+      "ListIssueLabels",
+      "QueryIssueActivity"
+    ],
+    "write": [
+      "CreateIssue",
+      "UpdateIssue",
+      "BulkUpdateIssue",
+      "PostComment",
+      "EditComment"
+    ],
+    "delete": [
+      "DeleteIssue",
+      "DeleteComment"
+    ]
+  },
+  "defaults": {
+    "enabled": false,
+    "read": "allow",
+    "write": "ask",
+    "delete": "deny"
+  }
+}
