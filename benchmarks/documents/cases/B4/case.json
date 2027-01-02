@@ -1,0 +1,7 @@
+{
+  "kind": "bug-report",
+  "name": "Acessos voltam a zero",
+  "project": "encurtador-com-bug",
+  "defect": "outside the request",
+  "planted": "O critério 4 cria um campo novo na resposta, e o pedido é só corrigir o erro, sem mudar mais nada."
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "spec",
+  "name": "Ignorar palavras e JSON",
+  "project": "contador-antes",
+  "defect": "false claim",
+  "planted": "A spec diz que o comando já tem a opção `--saida`, que não existe, e o critério 10 depende dela."
+}

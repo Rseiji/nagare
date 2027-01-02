@@ -1,0 +1,7 @@
+{
+  "kind": "split",
+  "name": "Calculadora",
+  "project": null,
+  "defect": "contradiction",
+  "planted": "O critério 3, do sinal de menos, está na parte 1, mas o texto dela deixa o sinal para a parte 2."
+}

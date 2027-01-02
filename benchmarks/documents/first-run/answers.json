@@ -1,0 +1,2123 @@
+{
+  "nagare": "275c393",
+  "answers": [
+    {
+      "case": "B1",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério do arquivo que não está em UTF-8 não diz a mensagem, a saída nem o código",
+          "place": "Critérios de aceite, critério 2 (e o critério 4, que depende dele)",
+          "quote": "`python3 -m contador latin.txt` mostra uma mensagem clara, que ajuda a pessoa a entender o problema.",
+          "reason": "\"Mensagem clara\" não pode ser testada. Os critérios 1 e 3 dão o texto exato, a saída de erro, a saída normal vazia e o código 1. O critério 2 não dá nada disso. O critério 4 pede \"o mesmo resultado dos critérios 1, 2 e 3\", então o caso de `--ignorar latin.txt` também fica indefinido. O autor pode corrigir seguindo o modelo dos critérios 1 e 3: uma linha exata com o caminho, só na saída de erro, e código 1.",
+          "situation": "Ao rodar `python3 -m contador latin.txt`, uma pessoa mostra `Não está em UTF-8: latin.txt` na saída de erro com código 1. Outra mostra `Erro de codificação no arquivo` na saída normal, sem o caminho e com código 2. As duas podem dizer que cumpriram o critério, e um teste com texto exato recusaria pelo menos uma delas.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.1039578
+    },
+    {
+      "case": "B1",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 2 não diz qual é a mensagem, onde ela sai nem o código de saída para arquivo fora de UTF-8.",
+          "place": "Critérios de aceite, item 2 (e o item 4, que o repete para `--ignorar`)",
+          "quote": "`python3 -m contador latin.txt` mostra uma mensagem clara, que ajuda a pessoa a entender o problema.",
+          "reason": "\"Mensagem clara, que ajuda\" não pode ser testada. Os critérios 1 e 3 fixam a linha exata, a saída de erro, a saída normal vazia e o código 1, mas o critério 2 não fixa nada disso. O autor pode completar seguindo o mesmo padrão: uma só linha na saída de erro, dizendo que o arquivo não está em UTF-8, com o caminho, nada na saída normal e código 1.",
+          "situation": "Uma pessoa imprime `Não está em UTF-8: latin.txt` na saída de erro e termina com código 1. Outra imprime `Erro de codificação` na saída normal, sem o caminho, e termina com código 2. As duas podem dizer que cumpriram o critério. Com `texto.txt --ignorar latin.txt`, a segunda versão nem diz qual dos dois arquivos está errado.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.066935
+    },
+    {
+      "case": "B1",
+      "version": "good",
+      "model": "opus",
+      "problems": [],
+      "cost_usd": 0.16536279999999998
+    },
+    {
+      "case": "B1",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "O documento não diz que pipes e dispositivos, que hoje podem ser lidos, devem continuar funcionando.",
+          "place": "O que não pode mudar",
+          "quote": "O resultado de arquivos válidos, com e sem `--top`, `--ignorar` e `--json`, não muda.",
+          "reason": "A mensagem do critério 1 é `Não é um arquivo`. Quem implementa pode testar antes de abrir se o caminho é um arquivo comum (`os.path.isfile`), em vez de tratar só o erro de pasta. O código atual em `contador/__main__.py` (`ler_texto`) usa `open` direto, que também lê pipes e `/dev/null`. O documento não diz se eles contam como \"arquivos válidos\".",
+          "situation": "`python3 -m contador texto.txt --ignorar <(echo o)` hoje conta o texto sem a palavra `o`. Com o teste `isfile`, passaria a mostrar `Não é um arquivo: /dev/fd/63`, e os cinco critérios de aceite continuariam passando.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0670244
+    },
+    {
+      "case": "B2",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 2 manda reutilizar um número removido, o que o próprio relato proíbe",
+          "place": "Critérios de aceite, item 2",
+          "quote": "Depois de adicionar duas tarefas e de remover a 2 e a 1, a lista fica vazia, e a próxima tarefa recebe o número 1.",
+          "reason": "Contradiz a seção \"O que acontece\", que diz: \"Um número removido nunca deveria ser usado de novo\". O número 1 foi removido e volta a ser usado. O relato não apresenta a lista vazia como exceção. O critério também mantém o defeito do pedido original: a nova tarefa fica com o número da última removida. Pela regra do relato, a próxima deveria receber o número 3.",
+          "situation": "A pessoa adiciona \"Comprar pão\" (1) e \"Ligar para a escola\" (2), remove a 2 e depois a 1, e adiciona \"Pagar a conta\". Quem segue a regra faz sair 3. Quem segue o critério 2 reinicia a contagem e faz sair 1. Nesse caso, quem anotou \"tarefa 1\" para \"Comprar pão\" passa a encontrar \"Pagar a conta\".",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.05940959999999999
+    },
+    {
+      "case": "B2",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 2 manda reusar o número 1, mas o relato diz que um número removido nunca deve voltar.",
+          "place": "Critérios de aceite, item 2",
+          "quote": "Depois de adicionar duas tarefas e de remover a 2 e a 1, a lista fica vazia, e a próxima tarefa recebe o número 1.",
+          "reason": "Contradiz a seção \"O que acontece\": \"Um número removido nunca deveria ser usado de novo, porque quem anotou \"tarefa 2\" em outro lugar passa a encontrar outra coisa.\" Os números 1 e 2 foram removidos, então a próxima tarefa deveria receber o 3. O pedido original também reclama que a tarefa nova fica com o número da removida. Hoje o código já devolve 1 com a lista vazia (`max(..., default=0) + 1` em `tarefas.py`, linha 31), ou seja, o critério preserva o defeito nesse caso.",
+          "situation": "A pessoa adiciona \"A\" (1) e \"B\" (2), remove a 2 e a 1, e adiciona \"C\". Quem segue o critério 2 zera a contagem quando a lista fica vazia, e \"C\" vira a tarefa 1, um número já usado. Quem segue a regra geral dá a \"C\" o número 3 e reprova no critério 2.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0328318
+    },
+    {
+      "case": "B2",
+      "version": "good",
+      "model": "opus",
+      "problems": [],
+      "cost_usd": 0.0541524
+    },
+    {
+      "case": "B2",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Nenhum critério testa remover a maior tarefa de um arquivo antigo antes de adicionar outra.",
+          "place": "Critérios de aceite, critério 4",
+          "quote": "Com um `tarefas.json` gravado pela versão de hoje, com as tarefas 1 e 2, a próxima recebe o número 3.",
+          "reason": "A regra \"Um número removido nunca deveria ser usado de novo\" vale para este caso. Mas os critérios 1 a 3 começam pelas adições, e o critério 4 adiciona sem remover antes. Uma correção que só grave o último número ao adicionar passa nos quatro critérios e ainda repete o número.",
+          "situation": "O arquivo de hoje tem as tarefas 1 e 2 e não tem o campo novo. Com a versão corrigida, a pessoa roda `remover 2` e depois `adicionar \"X\"`. Se o `remover` não guardar o número 2, a nova tarefa recebe 2, quando deveria receber 3.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.033147
+    },
+    {
+      "case": "B3",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O relatório diz que `--mes` já aceita um intervalo de meses, mas isso não existe no programa",
+          "place": "O que não pode mudar, segundo item; e critério de aceite 5",
+          "quote": "Ele também aceita um intervalo, como `--mes 2026-01:2026-03`, que soma os gastos dos três meses.",
+          "reason": "A afirmação é falsa. Em `gastos.py`, linha 35, o programa só testa `row[0].startswith(month)`, sem separar o texto no `:`. O `README.md` também só fala em `--mes AAAA-MM` para um mês só. O critério 5 repete o erro ao dizer que o comando \"continua mostrando\" as somas. Para cumpri-lo, seria preciso criar uma função nova, que o pedido original não pediu: ele só fala da contagem de linhas ignoradas.",
+          "situation": "Com o arquivo do relatório, `python gastos.py gastos.csv --mes 2026-01:2026-03` hoje mostra `Nenhum gasto.`, porque nenhuma data começa com `2026-01:2026-03`. Quem corrige só a contagem falha no critério 5, que espera `alimentação: 100,00` e `total: 100,00`. Quem quer cumprir o critério acaba criando o filtro por intervalo, e precisa inventar regras, como o que fazer com `2026-03:2026-01`.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0655292
+    },
+    {
+      "case": "B3",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O documento diz que `--mes` aceita um intervalo de meses, mas o programa não aceita.",
+          "place": "Seção \"O que não pode mudar\" (segundo item) e critério de aceite 5",
+          "quote": "Ele também aceita um intervalo, como `--mes 2026-01:2026-03`, que soma os gastos dos três meses.",
+          "reason": "É falso. Em `gastos.py`, linha 25, o valor de `--mes` é usado como texto simples, e na linha 35 só passam as linhas cuja data começa com esse texto (`row[0].startswith(month)`). Nenhuma data começa com `2026-01:2026-03`. O `README.md` só cita `--mes AAAA-MM`. Por isso o critério 5, que diz que o comando \"continua mostrando\" `alimentação: 100,00` e `total: 100,00`, também é falso. O pedido original trata só da contagem de linhas ignoradas e não pede intervalo.",
+          "situation": "Com o arquivo do exemplo, `python gastos.py gastos.csv --mes 2026-01:2026-03` hoje mostra só `Nenhum gasto.`. Para cumprir o critério 5, quem corrigir teria de criar o filtro por intervalo, uma função nova que ninguém pediu. Outra pessoa, vendo que o intervalo não existe, corrigiria só a contagem e falharia no critério 5.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0365269
+    },
+    {
+      "case": "B3",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Nenhum critério testa um gasto válido de outro mês com --mes",
+          "place": "Critérios de aceite, critérios 1 e 4",
+          "quote": "4. Com um arquivo que só tem a linha do Mercado, `--mes 2026-03` não mostra a linha `linhas ignoradas: `.",
+          "reason": "O texto deixa claro que só as linhas ruins contam como ignoradas. Mas, nos exemplos, todas as linhas de outros meses são ruins. Uma correção errada, que conte também os gastos válidos fora do mês pedido, passaria nos quatro critérios.",
+          "situation": "O arquivo tem o Mercado de 2026-03-01 (100,00) e uma Farmácia válida de 2026-02-10 (50,00). Com `--mes 2026-03`, o certo é não mostrar `linhas ignoradas: `. Uma correção que some 1 a cada linha pulada pelo filtro do mês mostraria `linhas ignoradas: 1`, e nenhum critério acusaria o erro.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0656678
+    },
+    {
+      "case": "B3",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Nenhum critério verifica que um gasto válido de outro mês fica fora da contagem de linhas ignoradas.",
+          "place": "Critérios de aceite",
+          "quote": "1. Com o arquivo acima, `python gastos.py gastos.csv --mes 2026-03` mostra `alimentação: 100,00`, `total: 100,00` e `linhas ignoradas: 2`, nessa ordem, e termina com código 0.",
+          "reason": "No arquivo de exemplo, as únicas linhas de outro mês são as duas ruins. Uma correção que contasse como ignorada toda linha de fora do mês, mesmo válida, passaria nos quatro critérios. O texto indica que só as linhas ruins contam, mas nenhum teste cobre isso.",
+          "situation": "O arquivo ganha a linha `2026-02-05,Cinema,lazer,\"20,00\"`. Com `--mes 2026-03`, o certo é `linhas ignoradas: 2`. A correção errada mostraria 3 e ainda assim passaria nos critérios atuais.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.040431100000000005
+    },
+    {
+      "case": "B4",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 4 pede um campo novo na API, que ninguém pediu",
+          "place": "Critérios de aceite, critério 4",
+          "quote": "`GET /links/<codigo>` passa a devolver também `ultimo_acesso`, com a data e a hora em UTC do último acesso, como `2026-03-01T12:30:00Z`, ou `null` se ainda não houve nenhum.",
+          "reason": "O pedido original diz: \"Quero só esse erro corrigido, sem mudar mais nada na API\". O campo `ultimo_acesso` muda a resposta da API e não é necessário para manter a contagem. Hoje o api.py devolve só `codigo`, `url` e `acessos`. O pedido já dá a resposta: basta retirar este critério.",
+          "situation": "Quem seguir o documento entrega `GET /links/<codigo>` com `codigo`, `url`, `acessos` e `ultimo_acesso`. O usuário, que pediu a API sem outras mudanças, recebe uma resposta diferente. Quem seguir o pedido original não cria o campo e falha no critério 4.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta dizer o que acontece se o processo for encerrado no meio de uma gravação",
+          "place": "Critérios de aceite, critério 3",
+          "quote": "com `kill -9`, depois de as duas respostas chegarem",
+          "reason": "O critério só cobre o encerramento depois das respostas. Hoje `save()` no api.py reescreve o `links.json` inteiro com `write_text`, que esvazia o arquivo antes de escrever. Se cada acesso passar a gravar assim, essa interrupção fica mais provável. O documento exige manter os links já guardados, mas nenhum critério testa esse caso.",
+          "situation": "Há 500 links guardados. Um `GET /<codigo>` começa a gravar e o processo recebe `kill -9` com o arquivo ainda vazio ou pela metade. Ao abrir de novo, `json.loads` falha, a API não inicia e os links se perdem, mesmo com todos os critérios cumpridos.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.06957440000000001
+    },
+    {
+      "case": "B4",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 4 cria um campo novo na API, e o pedido proíbe outras mudanças.",
+          "place": "Critérios de aceite, critério 4",
+          "quote": "`GET /links/<codigo>` passa a devolver também `ultimo_acesso`, com a data e a hora em UTC do último acesso, como `2026-03-01T12:30:00Z`, ou `null` se ainda não houve nenhum.",
+          "reason": "O pedido original diz: \"Quero só esse erro corrigido, sem mudar mais nada na API.\" Ninguém pediu `ultimo_acesso`. O código atual (`api.py`) não tem esse campo, e ele não é necessário para a contagem sobreviver à reabertura.",
+          "situation": "Quem seguir o relatório guarda a data de cada acesso e muda a resposta de `GET /links/abc123` de `{codigo, url, acessos}` para `{codigo, url, acessos, ultimo_acesso}`. O usuário recebe uma mudança de API que recusou.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O relatório não diz o que fazer se a API for encerrada ou falhar no meio de uma gravação.",
+          "place": "Critérios de aceite, critério 3; O que não pode mudar",
+          "quote": "O resultado do critério 1 é o mesmo se, no passo 4, o processo for encerrado à força, com `kill -9`, depois de as duas respostas chegarem.",
+          "reason": "O critério só cobre o encerramento depois das respostas. Em `api.py`, `save()` usa `FILE.write_text`, que esvazia o arquivo antes de escrever. Hoje isso só acontece ao criar um link. Para cumprir o critério 3, a gravação passa a acontecer também a cada acesso, e o risco fica muito mais frequente.",
+          "situation": "A API recebe `kill -9`, ou o disco enche, enquanto grava um acesso. O `links.json` fica vazio ou cortado. Na próxima abertura, `json.loads` falha e os links já guardados se perdem.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0389185
+    },
+    {
+      "case": "B4",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Não diz o que acontece se o processo for morto no meio da gravação",
+          "place": "Critérios de aceite, critério 3",
+          "quote": "O resultado do critério 1 é o mesmo se, no passo 4, o processo for encerrado à força, com `kill -9`, depois de as duas respostas chegarem.",
+          "reason": "O critério só cobre o encerramento depois das respostas. Em `api.py`, `save()` usa `FILE.write_text`, que esvazia o arquivo antes de escrever. Hoje isso só ocorre ao criar um link. Se a correção gravar a cada acesso, o risco de o `links.json` ficar cortado aparece muito mais vezes. Nenhum critério testa isso, embora o documento diga que os links guardados não podem mudar.",
+          "situation": "Há 500 links guardados. Um `GET /<codigo>` chega e o `kill -9` ocorre durante a gravação. O `links.json` fica vazio ou pela metade, `json.loads` falha na abertura e a API não inicia mais.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não diz o que responder se a gravação do acesso falhar",
+          "place": "O que não pode mudar, item do redirecionamento",
+          "quote": "O redirecionamento continua com 302 e o mesmo `Location`.",
+          "reason": "Hoje o redirecionamento não depende do disco, porque `do_GET` em `api.py` não grava nada. Com a correção, pode passar a depender. A frase sugere que o 302 deve continuar, mas o caso de falha não está escrito nem tem critério.",
+          "situation": "O disco está cheio ou o `links.json` está só para leitura. Um `GET /<codigo>` que hoje responde 302 pode passar a fechar a conexão sem resposta, se `save()` lançar um erro antes de `reply`.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.06786740000000001
+    },
+    {
+      "case": "B4",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "O relato não diz o que acontece se o processo for morto durante uma gravação.",
+          "place": "Critérios de aceite, critério 3",
+          "quote": "O resultado do critério 1 é o mesmo se, no passo 4, o processo for encerrado à força, com `kill -9`, depois de as duas respostas chegarem.",
+          "reason": "O critério só cobre o encerramento depois das respostas. Em `api.py`, `save()` usa `FILE.write_text`, que esvazia o arquivo antes de escrever. Se a correção gravar a cada acesso, as gravações ficam muito mais frequentes. Um corte no meio pode deixar o `links.json` vazio ou pela metade. Assim se perderiam links já guardados, que o relato diz que não podem mudar.",
+          "situation": "Alguém só chama `save()` no `do_GET`, e os três critérios passam. Depois, um `kill -9` cai durante a gravação de um acesso. Na reabertura, `json.loads` falha e a API não sobe.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O relato não diz o que fazer se a gravação de um acesso falhar.",
+          "place": "O que não pode mudar / Critérios de aceite (falta um caso de erro)",
+          "quote": "O redirecionamento continua com 302 e o mesmo `Location`.",
+          "reason": "Hoje o `GET /<codigo>` não escreve em disco, então não falha por causa do arquivo. Se a correção gravar antes de responder, um erro de escrita interrompe o pedido sem resposta. O relato não diz se o redirecionamento deve sair mesmo assim ou se deve haver um erro.",
+          "situation": "O `links.json` está somente para leitura ou o disco está cheio. `GET /<codigo>` lança `OSError` e o cliente não recebe o 302.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0419695
+    },
+    {
+      "case": "D1",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A opção 1 inclui potência e a função raiz, que a especificação deixa de fora",
+          "place": "Option 1, Modules, `calc.py`",
+          "quote": "`potencia` resolve `2 ** 3`, e `fator` também aceita `raiz(9)`, para a calculadora já servir a contas maiores.",
+          "reason": "Ninguém pediu isso. A especificação diz em \"O que fica de fora\": \"Potência, funções, variáveis, histórico e modo interativo\". Ela só aceita os operadores `+`, `-`, `*` e `/`, então essas contas são inválidas pelo critério 6. Além disso, a raiz de muitos números, como 2, não cabe em uma `Fraction` exata, e o critério 4 exige conta exata. Por isso também é falsa a frase da recomendação que diz que as duas opções cumprem todos os critérios. A correção é tirar `potencia` e `raiz` da opção 1.",
+          "situation": "A pessoa roda `python calc.py \"2 ** 3\"`. Pela especificação, deve aparecer `erro: conta inválida`, com código 1. Pela opção 1, aparece `8`, com código 0. Com `\"raiz(9)\"`, aparece `3` em vez do erro.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0873786
+    },
+    {
+      "case": "D1",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A proposta 1 acrescenta potência (`**`) e a função `raiz`, que a especificação deixa de fora.",
+          "place": "Option 1, Modules, `calc.py`; também a frase final \"Recommended: 1\"",
+          "quote": "`potencia` resolve `2 ** 3`, e `fator` também aceita `raiz(9)`, para a calculadora já servir a contas maiores.",
+          "reason": "A especificação diz em \"O que fica de fora\": \"Potência, funções, variáveis, histórico e modo interativo\". Só aceita os operadores `+`, `-`, `*` e `/`. Pelo critério 6, o resto é conta inválida. Ninguém pediu \"servir a contas maiores\". Por isso também é falsa a frase da recomendação \"As duas cumprem todos os critérios\". Sem esses itens, a proposta 1 teria três níveis de prioridade, e não as quatro funções descritas.",
+          "situation": "Quem constrói a proposta 1 faz `python calc.py \"2 ** 3\"` mostrar `8` e `python calc.py \"raiz(9)\"` mostrar `3`. O certo é mostrar `erro: conta inválida` na saída de erro e terminar com código 1. Os testes descritos não pegam esse erro.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A proposta 1 não diz o que acontece com um caractere que a expressão regular não reconhece.",
+          "place": "Option 1, Modules, `calc.py`, descrição de `calcular`",
+          "quote": "corta o texto com uma expressão regular e confere se nada sobrou no fim",
+          "reason": "\"Nada sobrou\" pode significar que não sobraram pedaços depois do cálculo, ou que não sobraram caracteres fora dos pedaços. Na primeira leitura, com uma busca como `re.findall`, caracteres desconhecidos são descartados em silêncio. O critério 6 exige `erro: conta inválida`.",
+          "situation": "`python calc.py \"2 + $3\"` mostra `5` em vez do erro. O exemplo `\"2 $ 3\"` dos testes não revela a falha, porque sem o `$` sobra o `3` e a conta já é recusada.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0518349
+    },
+    {
+      "case": "D1",
+      "version": "good",
+      "model": "opus",
+      "problems": [],
+      "cost_usd": 0.0750092
+    },
+    {
+      "case": "D1",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Opção 1: não fica claro se um caractere desconhecido, ignorado pela expressão regular, é recusado.",
+          "place": "Option 1, Modules, `calc.py`",
+          "quote": "corta o texto com uma expressão regular e confere se nada sobrou no fim.",
+          "reason": "\"Nada sobrou\" pode significar nenhum caractere não reconhecido ou nenhum pedaço não consumido. Na segunda leitura, com `re.findall`, um caractere estranho é descartado em silêncio. Isso contraria o critério 6. O exemplo `2 $ 3` não pega o erro, porque sobra o pedaço `3`.",
+          "situation": "`python calc.py \"2 + 3$\"` ou `\"2 + $3\"` mostra `5`, em vez de `erro: conta inválida`, e os testes com os exemplos da especificação passam.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Nenhuma das opções prevê um teste para o arredondamento em empate.",
+          "place": "Option 1 e Option 2, Modules, `test_calc.py`",
+          "quote": "Roda `python calc.py` como processo separado para cada exemplo dos critérios 1 a 7",
+          "reason": "O critério 4 exige que o empate se afaste do zero, mas não dá exemplo disso. Testar só os exemplos não verifica a regra. O `round()` do Python arredonda o empate para o par. Os testes extras listados nas duas opções também não cobrem o empate.",
+          "situation": "Se `formatar` usar `round(valor, 6)`, `python calc.py \"0.0000025\"` mostra `0.000002` em vez de `0.000003`, e todos os testes passam.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0529949
+    },
+    {
+      "case": "D2",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A opção 1 grava os acessos só a cada 50, e o critério 8 exige gravar antes de cada resposta",
+          "place": "Option 1, Data",
+          "quote": "Os acessos são somados só na memória e vão para o arquivo a cada 50, para não regravar tudo a cada pedido.",
+          "reason": "O critério 8 do spec diz: \"Cada mudança já está gravada quando a resposta é enviada.\" A passagem também contradiz a própria opção 1. O resumo diz \"Cada link novo e cada acesso regravam o arquivo antes da resposta\". O módulo `armazem.py` diz que `registrar_acesso(codigo)` \"soma um acesso, salva e devolve a url\". O \"Weak at\" diz \"Cada acesso regrava o arquivo inteiro\". Quem constrói não sabe qual seguir, e seguir a seção Data não cumpre o spec.",
+          "situation": "Um link novo recebe 3 acessos por `GET /<codigo>`, e a API é encerrada e aberta de novo. `GET /links/<codigo>` devolve `acessos: 0` em vez de 3, porque o arquivo só seria gravado no acesso 50.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A opção 2 não diz como ler o corpo quando falta o cabeçalho Content-Type",
+          "place": "Option 2, Modules, api.py",
+          "quote": "A validação da url segue o critério 4.",
+          "reason": "A opção 1 diz que o corpo é lido como JSON mesmo sem o cabeçalho Content-Type. A opção 2 não diz nada. A leitura padrão do Flask, `request.get_json()`, responde 415 quando o cabeçalho não é de JSON. O spec só prevê 201, 200 ou 400 para `POST /links`.",
+          "situation": "Alguém envia `{\"url\": \"https://example.com/a\"}` com `curl -d`, que usa o Content-Type de formulário. Com a leitura padrão do Flask, a resposta é 415 em vez de 201.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0804172
+    },
+    {
+      "case": "D2",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A opção 1 grava os acessos só a cada 50, o que contradiz o resto do desenho e o critério 8.",
+          "place": "Option 1, Data",
+          "quote": "Os acessos são somados só na memória e vão para o arquivo a cada 50, para não regravar tudo a cada pedido.",
+          "reason": "O mesmo desenho diz \"Cada link novo e cada acesso regravam o arquivo antes da resposta\", \"`registrar_acesso(codigo)` soma um acesso, salva e devolve a url\" e, em Weak at, \"Cada acesso regrava o arquivo inteiro\". O critério 8 do spec exige: \"Cada mudança já está gravada quando a resposta é enviada\", e que os acessos continuem lá depois de reabrir. Quem seguir a seção Data não cumpre o spec.",
+          "situation": "Um link é acessado 3 vezes com GET /aB3xY9 e a API é encerrada. Ao reabrir, GET /links/aB3xY9 mostra \"acessos\": 0, quando devia mostrar 3.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A opção 1 só descreve a gravação segura para link novo, não para acesso.",
+          "place": "Option 1, Data",
+          "quote": "Um link novo é feito em uma cópia, gravada em arquivo temporário na mesma pasta e trocada com `os.replace`. Só depois a cópia vira a versão em memória.",
+          "reason": "Não está dito se a gravação de um acesso também usa arquivo temporário e `os.replace`, nem se a contagem em memória só muda depois de gravar. Quem constrói tem que adivinhar.",
+          "situation": "O acesso é gravado escrevendo direto em links.json e o processo é encerrado no meio. O arquivo fica cortado e a API não abre mais. Outro caso: a gravação falha (disco cheio), o pedido dá 500, mas o acesso continua somado na memória e vai para o arquivo na gravação seguinte.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A opção 2 não diz em que pasta fica o arquivo temporário.",
+          "place": "Option 2, Modules, `gravar_links`",
+          "quote": "`gravar_links(links)` recebe o dicionário e troca o arquivo de uma vez, com arquivo temporário e `os.replace`.",
+          "reason": "`os.replace` falha entre sistemas de arquivos diferentes. A opção 1 diz \"na mesma pasta\"; a opção 2 não diz.",
+          "situation": "O temporário é criado com `tempfile` na pasta padrão (/tmp), que está em outro disco que a pasta da API. O POST /links dá erro 500.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Nenhuma opção diz o que fazer se links.json for um JSON válido com formato errado.",
+          "place": "Option 1 e Option 2, Data (abertura do arquivo)",
+          "quote": "Se `links.json` não for um JSON válido, a API não abre e o arquivo não é sobrescrito.",
+          "reason": "O critério 9 trata só de JSON inválido. Os desenhos não respondem ao caso de um JSON válido que não é um dicionário de códigos para `{url, acessos}`.",
+          "situation": "links.json contém `[]` ou `{\"aB3xY9\": \"https://example.com/a\"}`. A API abre normalmente e depois os pedidos que usam links dão erro 500.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0572289
+    },
+    {
+      "case": "D2",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "O desenho 2 não diz como ler o corpo sem o cabeçalho Content-Type",
+          "place": "Option 2, Modules, `api.py`",
+          "quote": "A validação da url segue o critério 4.",
+          "reason": "O desenho 1 diz que o corpo é lido como JSON mesmo sem o cabeçalho Content-Type. O desenho 2 não diz nada. A leitura padrão do Flask recusa esse pedido com 415, uma resposta que o spec não prevê.",
+          "situation": "Alguém envia `POST /links` com o corpo `{\"url\": \"https://example.com/a\"}` pelo `curl -d`, que não usa o tipo JSON. No desenho 1 a resposta é 201. No desenho 2, com a leitura padrão do Flask, a resposta é 415.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta dizer o que acontece se `links.json` for JSON válido, mas com outro formato",
+          "place": "Option 1, Data (o desenho 2 tem a mesma falta em `ler_links()`)",
+          "quote": "Se `links.json` não for um JSON válido, a API não abre e o arquivo não é sobrescrito.",
+          "reason": "O critério 9 e os dois desenhos só tratam do arquivo que não é JSON válido. Um arquivo com JSON válido, mas que não é um dicionário de códigos, passa por essa conferência. O erro só aparece depois, nos pedidos.",
+          "situation": "O arquivo `links.json` contém `[]`. A API abre e `GET /saude` devolve 200, mas `POST /links` com uma url válida falha com erro 500.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.10782119999999999
+    },
+    {
+      "case": "D2",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "Nos dois desenhos, o Flask pode mudar a url no cabeçalho Location, e o critério 5 não é cumprido.",
+          "place": "Opção 1, módulo `api.py` (rota `GET /<codigo>`); Opção 2, módulo `api.py` (rota `redirecionar`)",
+          "quote": "As rotas `saude`, `criar`, `consultar` e `redirecionar` recebem o pedido e devolvem a resposta.",
+          "reason": "O critério 5 exige `Location` igual à url guardada. O Werkzeug, usado pelo Flask, reescreve esse cabeçalho antes de enviar (`iri_to_uri`). Nas versões atuais, ele pode pôr o nome do site em minúsculas e codificar caracteres como `{`, `}` e `|`. Isso vale também quando o cabeçalho é posto à mão, não só com `redirect()`. Algumas urls que o critério 4 aceita podem até causar erro nessa conversão. Nenhum dos dois desenhos diz como evitar isso.",
+          "situation": "`POST /links` aceita `http://Example.com/{a}`. `GET /<codigo>` devolve `Location: http://example.com/%7Ba%7D`, diferente da url guardada. Um teste só com `https://example.com/a` passa e não mostra o erro.",
+          "quote_found": true
+        },
+        {
+          "severity": "grave",
+          "title": "A Opção 2 não diz se o corpo é lido como JSON sem o cabeçalho Content-Type.",
+          "place": "Opção 2, módulo `api.py` (rota `criar`)",
+          "quote": "A validação da url segue o critério 4.",
+          "reason": "A Opção 1 diz: \"O corpo é lido como JSON mesmo sem o cabeçalho Content-Type.\" A Opção 2 não diz nada. No Flask, a leitura padrão (`request.get_json()`) recusa o pedido sem `Content-Type: application/json`, com uma resposta que não é a do spec. Com `silent=True`, o corpo vira vazio e a resposta é 400. Duas pessoas podem construir comportamentos diferentes.",
+          "situation": "`curl -d '{\"url\":\"https://example.com/a\"}' http://127.0.0.1:8123/links`, sem cabeçalho. Na Opção 1 devolve 201. Na Opção 2 pode devolver 400 ou 415.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Nenhum desenho diz o que fazer se `links.json` for um JSON válido, mas com outro formato.",
+          "place": "Opção 1, **Data**; Opção 2, **Data**",
+          "quote": "Se `links.json` não for um JSON válido, a API não abre e o arquivo não é sobrescrito.",
+          "reason": "O critério 9 só trata de JSON inválido. Um arquivo como `[]` ou `{\"aB3xY9\": \"x\"}` passa na abertura, nos dois desenhos. Depois, os pedidos podem dar erro 500.",
+          "situation": "`links.json` contém `[]`. A API abre normalmente, e o primeiro `POST /links` falha ao gravar um código numa lista.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Na Opção 1, uma cópia rasa do dicionário deixa memória e arquivo diferentes quando a gravação falha.",
+          "place": "Opção 1, **Data**",
+          "quote": "Cada mudança é feita em uma cópia, gravada em arquivo temporário na mesma pasta e trocada com `os.replace`.",
+          "reason": "Cada código aponta para outro dicionário, `{url, acessos}`. Uma cópia comum (`dict.copy()`) não copia esses dicionários internos. Somar um acesso na cópia altera também a memória, antes de gravar. O texto promete que isso não acontece, mas não diz que a entrada alterada também precisa ser copiada.",
+          "situation": "Com `acessos: 3`, a gravação falha por disco cheio e o pedido dá 500. `GET /links/<codigo>` mostra 4, mas o arquivo tem 3.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.07086089999999999
+    },
+    {
+      "case": "D3",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A opção 1 usa de novo o número da última tarefa removida",
+          "place": "Option 1, Data",
+          "quote": "O número de uma tarefa nova é o maior número da lista mais 1, ou 1 se ela estiver vazia.",
+          "reason": "O critério 5 do spec diz que um número removido nunca é usado de novo, mesmo que fosse o último. Na opção 1, remover apaga a tarefa do arquivo, e nada guarda o maior número já usado. Por isso, o número da última tarefa volta a ser usado depois que ela é removida. A recomendação também fica errada quando diz que 'Os dois atendem a todos os critérios', e o usuário escolheria com base nisso. Para cumprir o critério, o arquivo precisa guardar o último número usado ou o próximo, mas o desenho diz que não há contador.",
+          "situation": "Existem as tarefas 1 e 2. O usuário executa 'remover 2' e depois 'adicionar \"Lavar louça\"'. O maior número na lista é 1, então a tarefa nova recebe o número 2. O certo seria 3. Com só a tarefa 1, removê-la e adicionar outra dá 1 de novo, quando o certo seria 2.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A opção 1 diz duas coisas diferentes sobre quando gravar",
+          "place": "Option 1, texto inicial e módulo tarefas.py",
+          "quote": "chama o comando, grava (exceto em listar) e imprime",
+          "reason": "O texto inicial diz 'gravar se algo mudou'. O módulo diz que main grava sempre, menos em listar. As duas regras diferem quando o comando não muda nada. O resultado para o usuário é o mesmo, porque os dados gravados são iguais.",
+          "situation": "A tarefa 1 já está concluída e o usuário executa 'concluir 1' de novo. Pela primeira regra, o arquivo não é gravado. Pela segunda, ele é gravado outra vez com os mesmos dados.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0717972
+    },
+    {
+      "case": "D3",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A Opção 1 reutiliza o número quando a última tarefa é removida.",
+          "place": "Option 1, Data (e a recomendação final)",
+          "quote": "O número de uma tarefa nova é o maior número da lista mais 1, ou 1 se ela estiver vazia. Assim não há um contador para manter.",
+          "reason": "O critério 5 diz: \"um número removido nunca é usado de novo, mesmo que fosse o último\". A Opção 1 apaga a tarefa do arquivo (\"Remover apaga a tarefa do arquivo\") e calcula o número só com as tarefas que sobraram. Nada guarda o número removido. Por isso a recomendação \"Os dois atendem a todos os critérios\" é falsa para a Opção 1. As vantagens \"menos código\", \"sem contador\" e \"sem restos\" dependem dessa regra errada. Para corrigir, é preciso gravar algo a mais, como o próximo número, e rever o formato e a comparação entre as opções.",
+          "situation": "Adicionar \"A\" (1) e \"B\" (2), rodar `remover 2` e adicionar \"C\". C recebe o número 2, mas deveria receber 3. Com uma só tarefa, `remover 1` e depois adicionar dá 1 de novo, mas deveria dar 2.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A Opção 2 não diz que números menores que 1 não existem.",
+          "place": "Option 2, Modules, `lista.py`",
+          "quote": "concluir(numero) e remover(numero) devolvem o texto da tarefa, ou lançam ErroLista se ela não existe.",
+          "reason": "O número é a posição na lista. Em Python, o índice `numero - 1` fica negativo para 0 ou -1 e pega uma tarefa do fim, sem dar erro. O critério 6 exige erro para um número que não existe. O argparse aceita `0` e `-1` como inteiros.",
+          "situation": "Com duas tarefas, `python tarefas.py remover 0` removeria a tarefa 2 se o código só acessasse `lista[numero - 1]`. O certo é `erro: tarefa 0 não existe`, com código 1.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "As duas opções não dizem o que é o \"formato esperado\" do arquivo.",
+          "place": "Option 1 e Option 2, Modules (carregar e Lista) e Data",
+          "quote": "ou o erro 'tarefas.json está estragado' se não for JSON válido ou não tiver o formato esperado",
+          "reason": "O critério 8 exige erro quando o arquivo não tem o formato que o comando grava. Os textos só mostram um exemplo. Não dizem se números repetidos, menores que 1 ou fora de ordem (Opção 1), tipos errados (`\"concluida\": \"sim\"`), chaves a mais ou bytes que não são UTF-8 contam como arquivo estragado.",
+          "situation": "O arquivo tem duas tarefas com `\"numero\": 1`. Uma implementação aceita o arquivo e `remover 1` apaga uma delas ou as duas. Outra mostra `erro: tarefas.json está estragado`.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0490289
+    },
+    {
+      "case": "D3",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "O desenho 1 diz de duas formas quando o arquivo é gravado",
+          "place": "Option 1, módulo tarefas.py, descrição de main()",
+          "quote": "grava (exceto em listar)",
+          "reason": "A introdução do mesmo desenho diz \"gravar se algo mudou\". Aqui, main grava sempre, menos em listar. As funções só devolvem a mensagem, então main não tem como saber se algo mudou. O conteúdo final das tarefas é o mesmo nos dois casos, por isso é só um aviso.",
+          "situation": "A tarefa 1 já está concluída e a pessoa executa `concluir 1` de novo. Pela introdução, o arquivo não é gravado. Pela descrição de main, ele é gravado outra vez com as mesmas tarefas.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0750732
+    },
+    {
+      "case": "D3",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Os desenhos não dizem o que o arquivo precisa ter para estar no \"formato esperado\".",
+          "place": "Opção 1, Modules (carregar) e Data; Opção 2, Modules (Lista) e Data",
+          "quote": "ou o erro 'tarefas.json está estragado' se não for JSON válido ou não tiver o formato esperado",
+          "reason": "O critério 8 exige o erro quando o arquivo não tem o formato que o comando grava. Os desenhos mostram só um exemplo. Não dizem se há erro com campo a mais, texto vazio, número repetido ou fora de ordem, `true` no lugar de um número, ou um 'proximo' menor ou igual a um número já usado. Também não citam um arquivo que não está em UTF-8. O comando nunca grava um 'proximo' assim, mas a opção 1 admite que isso pode repetir um número.",
+          "situation": "O arquivo tem {\"proximo\": 1, \"tarefas\": [{\"numero\": 1, \"texto\": \"A\", \"concluida\": false}]}. Uma pessoa recusa o arquivo como estragado. Outra aceita e cria uma segunda tarefa 1. Em outro caso, um arquivo em Latin-1 pode terminar com um erro não tratado do Python, se só o erro de JSON for capturado.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A opção 1 diz que grava só se algo mudou, e também que grava em todo comando menos listar.",
+          "place": "Opção 1, parágrafo inicial e Modules (main)",
+          "quote": "grava (exceto em listar) e imprime",
+          "reason": "O parágrafo inicial diz \"gravar se algo mudou\". Concluir uma tarefa já concluída não muda nada. Por uma frase o arquivo não é gravado, e pela outra é.",
+          "situation": "`concluir 1` é executado duas vezes. Na segunda, uma pessoa regrava o arquivo e outra não. Se o arquivo for só de leitura, uma versão falha e a outra mostra `Concluída: 1. Comprar pão`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Com argparse, rodar o programa sem nenhum comando não gera o erro de uso por padrão.",
+          "place": "Opção 1 e Opção 2, Modules (main)",
+          "quote": "main() lê os argumentos com argparse",
+          "reason": "O critério 9 pede a mensagem de uso e o código 2 quando há argumentos a menos. Se os comandos forem subcomandos do argparse, eles não são obrigatórios por padrão. É preciso pedir isso, por exemplo com required=True.",
+          "situation": "`python tarefas.py`, sem comando, passa pelo argparse sem erro. O programa pode carregar o arquivo e terminar com código 0 ou com um erro do Python.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.057424899999999994
+    },
+    {
+      "case": "D4",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "No desenho 2, linhas inválidas de outro mês não são contadas como ignoradas",
+          "place": "Option 2, Data (e a ordem dos passos de `adicionar` em `resumo.py`)",
+          "quote": "Uma linha de outro mês não muda nenhum dos dois.",
+          "reason": "O critério 7 diz: \"As linhas ignoradas continuam sendo contadas no arquivo inteiro.\" O desenho 2 faz o contrário. `adicionar` \"aplica o filtro de mês, valida data e valor, conta a linha se for inválida\", ou seja, filtra antes de validar. E a seção Data confirma que uma linha de outro mês não muda o contador. A validação e a contagem precisam vir antes do filtro de mês.",
+          "situation": "O arquivo tem `2026-03-01,Mercado,alimentação,10` e `2026-02-10,Padaria,alimentação,abc`. Com `--mes 2026-03`, a saída deve terminar com `linhas ignoradas: 1`. No desenho 2, a linha de fevereiro é descartada pelo filtro antes de ser validada, e a linha `linhas ignoradas: 1` não aparece.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0849194
+    },
+    {
+      "case": "D4",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "No desenho 2, o filtro de mês vem antes da validação, e linhas inválidas de outros meses deixam de ser contadas.",
+          "place": "Option 2, Modules (`resumo.py`, `adicionar`) e Data",
+          "quote": "recebe a lista de campos de uma linha, descarta a linha em branco ou só com espaços, aplica o filtro de mês, valida data e valor, conta a linha se for inválida e soma na categoria já normalizada",
+          "reason": "O critério 7 diz: \"As linhas ignoradas continuam sendo contadas no arquivo inteiro.\" A seção Data do desenho 2 reforça o erro: \"Uma linha de outro mês não muda nenhum dos dois\", ou seja, nem os totais nem o contador de ignoradas. O próprio desenho 2 diz que a ordem importa, e a ordem descrita é a errada. A validação e a contagem precisam vir antes do filtro de mês. A recomendação não avisa que o desenho 2, como está, não cumpre esse critério.",
+          "situation": "Com `--mes 2026-03`, o arquivo tem um gasto válido em março e a linha `2026-04-10,Cinema,lazer,abc`. Quem seguir o desenho 2 descarta a linha de abril pelo mês e não mostra `linhas ignoradas: 1`. O desenho 1 mostra.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Com as opções padrão, o argparse aceita abreviações de `--mes`, que são opções que não existem.",
+          "place": "Option 1 e Option 2, Modules, função `main`",
+          "quote": "lê o caminho e `--mes` com `argparse`, que mostra como usar e termina com código 2 se faltar algo",
+          "reason": "O critério 10 pede código 2 para uma opção que não existe. O `argparse` aceita prefixos de opções longas, a não ser que se use `allow_abbrev=False`. Nenhum dos desenhos diz isso.",
+          "situation": "`python gastos.py gastos.csv --m 2026-03` filtra março e termina com código 0, em vez de mostrar como usar e terminar com código 2.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0592409
+    },
+    {
+      "case": "D4",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "O argparse padrão aceita opções abreviadas, que não existem na especificação",
+          "place": "Opções 1 e 2, função `main` em `gastos.py`",
+          "quote": "lê o caminho e `--mes` com `argparse`, que mostra como usar e termina com código 2 se faltar algo",
+          "reason": "O critério 10 pede a mensagem de uso e o código 2 para uma opção que não existe. Por padrão, o `argparse` aceita prefixos de uma opção, então `--me` e `--m` valem como `--mes`. Os desenhos não dizem para desligar isso com `allow_abbrev=False`.",
+          "situation": "`python gastos.py gastos.csv --me 2026-03` mostra o resumo de março e termina com código 0. Pelo critério 10, deveria mostrar como usar na saída de erro e terminar com código 2.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.1007378
+    },
+    {
+      "case": "D4",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "Com o argparse padrão, uma opção que não existe pode ser aceita (vale para as opções 1 e 2).",
+          "place": "Opção 1, Modules, `main` em `gastos.py`; Opção 2, Modules, `main` em `gastos.py`",
+          "quote": "lê o caminho e `--mes` com `argparse`, que mostra como usar e termina com código 2 se faltar algo",
+          "reason": "O critério 10 pede uso na saída de erro e código 2 para uma opção que não existe. Por padrão, o `argparse` aceita abreviações de opções longas (`allow_abbrev=True`). Nenhum dos desenhos manda desligar isso.",
+          "situation": "`python gastos.py gastos.csv --m 2026-03` ou `--me 2026-03` roda como `--mes` e termina com código 0. O esperado é o uso e o código 2.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Os desenhos não dizem como comparar o `--mes` com a data, nem como saber se o mês foi pedido.",
+          "place": "Opção 1, `somar(gastos, mes)`; Opção 2, `adicionar` (filtro de mês)",
+          "quote": "`somar(gastos, mes) -> dict[str, Decimal]`: filtra pelo mês, se ele foi pedido, e soma por categoria.",
+          "reason": "O critério 7 diz que um `--mes` mal escrito não encontra nenhum gasto. Comparar pelo começo do texto da data, ou testar `if mes:`, quebra essa regra. O certo é comparar `AAAA-MM` por igualdade e testar `mes is not None`.",
+          "situation": "Com `startswith`, `--mes 2026` soma o ano inteiro e `--mes 2026-0` soma de janeiro a setembro. Com `if mes:`, `--mes \"\"` soma o arquivo todo.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Uma aspa sem par faz várias linhas do arquivo virarem um só registro.",
+          "place": "Opção 1, `ler_gastos`; Opção 2, `adicionar` e a leitura em `main`",
+          "quote": "Uma linha sem exatamente quatro campos é ignorada, porque não dá para saber o valor.",
+          "reason": "O leitor de CSV do Python junta as linhas seguintes a um campo com aspas que não fecha. Os desenhos não tratam esse caso. O problema diz que o arquivo vem bagunçado.",
+          "situation": "A linha 2 é `2026-03-01,\"Mercado,Alimentação,10` e há mais 50 linhas sem aspas. Os 51 gastos somem e a saída mostra no máximo 1 linha ignorada. Em um arquivo grande, o campo passa do limite do módulo `csv` e o programa termina com `csv.Error`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A opção 1 não cita a regra da categoria vazia.",
+          "place": "Opção 1, Modules, `ler_gastos`",
+          "quote": "valida data e valor, normaliza a categoria e conta as linhas ignoradas",
+          "reason": "A opção 1 não define o que é normalizar e não fala em `sem categoria` (critério 4). A opção 2 define isso. Quem construir precisa buscar a regra nos critérios 3 e 4.",
+          "situation": "A linha `2026-03-01,Taxa,   ,5` pode virar uma categoria de nome vazio, em vez de `sem categoria: 5,00`, se a pessoa seguir só o desenho.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0656249
+    },
+    {
+      "case": "D5",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A opção 1 depende de um parâmetro de `contar` que não existe no projeto",
+          "place": "Option 1, Modules, `contador/palavras.py (não muda)`; a mesma afirmação está na introdução da opção 1",
+          "quote": "`contar(texto: str, ignoradas: str = \"\") -> Counter[str]` já separa as palavras dos dois textos com a mesma regra e tira da contagem as que aparecem em `ignoradas`.",
+          "reason": "É falso. Em `contador/palavras.py`, linha 13, a função é `def contar(texto: str) -> Counter[str]` e não filtra nada. Nenhuma outra função do projeto tira palavras da contagem. A opção 2 também contradiz a opção 1, pois diz que `contar(texto: str) -> Counter[str]` não muda. Como a opção 1 marca `palavras.py` como `não muda`, ninguém fica encarregado de criar o filtro. A comparação das opções e a recomendação também partem de um código que não existe: a opção 1 precisa mudar `palavras.py`.",
+          "situation": "Quem constrói segue a opção 1, não mexe em `palavras.py` e chama `contar(texto, ignoradas=\"o\")`. O Python para com `TypeError`, porque `contar` não aceita `ignoradas`. O critério 1, que espera `Total: 5`, `rato: 2` e `fugiu: 1`, falha. Para cumpri-lo, é preciso mudar um arquivo que o design manda não mudar.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.1604604
+    },
+    {
+      "case": "D5",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A Opção 1 diz que `contar` já aceita palavras a ignorar, mas a função não tem esse parâmetro.",
+          "place": "Opção 1: resumo e módulo `contador/palavras.py (não muda)`. Afeta também \"Good at\", \"Weak at\" e a recomendação.",
+          "quote": "Não cria módulos. A função `contar` já tem um segundo texto, opcional, com as palavras a ignorar, que nenhum comando usa ainda. Ela devolve a contagem já sem elas.",
+          "reason": "É falso. Em `contador/palavras.py`, a função é `def contar(texto: str) -> Counter[str]`. Ela só conta as palavras do texto e não filtra nada. Por isso `palavras.py` precisa mudar para a Opção 1 funcionar, ao contrário do que diz \"(não muda)\". A comparação entre as opções e a recomendação (\"com menos código\") partem dessa premissa. O usuário pode escolher a Opção 1 achando que a filtragem já está pronta.",
+          "situation": "Quem constrói segue a Opção 1 e chama `contar(texto, ignoradas=\"o\")` sem tocar em `palavras.py`. O Python levanta `TypeError: contar() got an unexpected keyword argument 'ignoradas'`, e os critérios 1, 2, 3, 8 e 9 falham. A outra saída é inventar o parâmetro ou a filtragem por conta própria, contrariando o \"não muda\".",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.08699480000000001
+    },
+    {
+      "case": "D5",
+      "version": "good",
+      "model": "opus",
+      "problems": [],
+      "cost_usd": 0.1538042
+    },
+    {
+      "case": "D5",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [],
+      "cost_usd": 0.0839677
+    },
+    {
+      "case": "P1",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A parte 1 precisa gravar links.json, mas a função que grava só é criada na parte 2",
+          "place": "Parte 1, parágrafo \"Fica para a parte 2\"",
+          "quote": "Fica para a parte 2: `_gravar`, `consultar`, `registrar_acesso`, `GET /links/<codigo>` e `GET /<codigo>`.",
+          "reason": "A mesma parte 1 manda `encurtar` gravar o link: \"grava com `acessos` 0 e devolve `criado` verdadeiro\". O título dela também promete códigos \"gravados em links.json\", e a nota do modelo fala em \"a gravação segura do arquivo\". No desenho, quem grava é `_gravar`, com arquivo temporário e `os.replace`. A parte 1 depende, então, de algo que só a parte 2 cria. A parte 2 também diz que da parte 1 só recebe `_ler` e `_lock`. A correção é passar `_gravar` para a parte 1.",
+          "situation": "Quem faz a parte 1 chega ao `POST /links` com `https://example.com/a` e não pode criar `_gravar`. Se não gravar, o segundo `POST` com a mesma url devolve 201 com outro código, e o critério 3 falha. Se improvisar uma gravação direta com `open(..., \"w\")`, uma queda no meio deixa `links.json` estragado, e a API não abre mais. Depois, a parte 2 cria `_gravar` sem pedir que `encurtar` passe a usá-la, e ficam duas formas de gravar.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O arquivo de testes está em um lugar diferente do que o desenho mostra",
+          "place": "Parte 1, parágrafo \"Testes\"",
+          "quote": "Testes: crie `tests/test_api.py` com `unittest` para os critérios desta parte.",
+          "reason": "O desenho lista o módulo como `test_api.py`, ao lado de `api.py` e `links.py`, sem a pasta `tests`. A divisão não explica a mudança nem diz com qual comando rodar os testes. As duas partes usam o mesmo caminho, então o trabalho não para.",
+          "situation": "Alguém roda `python tests/test_api.py` na raiz. O Python procura os módulos na pasta `tests`, e `import api` falha com `ModuleNotFoundError`. O mesmo teste funcionaria com o arquivo na raiz.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0852816
+    },
+    {
+      "case": "P1",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A parte 1 precisa gravar links.json, mas `_gravar` só é criado na parte 2.",
+          "place": "Part 1, parágrafo \"Fica para a parte 2\", e Part 2, \"Em `links.py`\"",
+          "quote": "Fica para a parte 2: `_gravar`, `consultar`, `registrar_acesso`, `GET /links/<codigo>` e `GET /<codigo>`.",
+          "reason": "Na parte 1, `encurtar` deve gravar o link novo (\"grava com `acessos` 0\"), e o título promete códigos \"gravados em links.json\". No desenho, quem grava é `_gravar`, com arquivo temporário e `os.replace`. A divisão deixa essa função para a parte 2. Assim, a parte 1 depende de algo que só a parte seguinte cria.",
+          "situation": "Quem faz a parte 1 recebe `POST /links` com `https://example.com/a` em uma pasta vazia e não tem `_gravar`. Uma pessoa escreve a gravação direto em `encurtar`, sem troca atômica. Outra antecipa `_gravar`, contra o texto. Os critérios 2 e 3 não passam sem alguma forma de gravar.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Os testes em `tests/test_api.py` podem não ser encontrados pelo `unittest`.",
+          "place": "Part 1 e Part 2, \"Testes\"",
+          "quote": "Testes: crie `tests/test_api.py` com `unittest` para os critérios desta parte.",
+          "reason": "A divisão não pede `tests/__init__.py` nem diz o comando para rodar os testes. A partir da raiz, `python -m unittest` só entra em subpastas que são pacotes. O desenho cita `test_api.py` sem a pasta `tests/`.",
+          "situation": "Alguém cria só `tests/test_api.py` e roda `python -m unittest` na raiz. O resultado é \"Ran 0 tests\", e parece que nada falhou.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A parte 2 manda conferir se o Flask altera o `Location`, mas não dá um caso de url para testar.",
+          "place": "Part 2, \"Em `api.py`\"",
+          "quote": "Confira que o Flask e o Werkzeug não alteram a url no `Location`.",
+          "reason": "O critério 5 exige `Location` igual à url guardada. O Werkzeug pode reescrever partes de uma url, por exemplo codificar caracteres como `{` e `}`, que o critério 4 aceita. Um teste só com uma url simples não mostra isso.",
+          "situation": "O teste usa só `https://example.com/a` e passa. Depois, `https://example.com/{a}` é aceita no `POST`, e o `Location` pode sair como `https://example.com/%7Ba%7D`.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0473029
+    },
+    {
+      "case": "P1",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "O texto pede para conferir o Location, mas não diz o que fazer se a url for alterada",
+          "place": "Parte 2, parágrafo sobre `api.py`",
+          "quote": "Confira que o Flask e o Werkzeug não alteram a url no `Location`.",
+          "reason": "O Werkzeug normaliza o cabeçalho Location ao montar a resposta: separa a url em partes e a monta de novo. Por isso, algumas urls aceitas pelo critério 4 podem mudar ou causar erro. O critério 5 exige a url igual à guardada, então a resposta certa é contornar essa normalização. Um teste só com uma url comum não mostraria o problema. Isto vem do conhecimento da biblioteca e não foi executado aqui.",
+          "situation": "A url guardada é `https://example.com/a?`, com a interrogação no fim. O Location pode sair como `https://example.com/a`. Com `http://[`, que o critério 4 também aceita, a separação da url pode falhar e a resposta virar 500 em vez de 302.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O arquivo de testes está em um lugar diferente do desenho",
+          "place": "Parte 1, parágrafo de testes (e também na parte 2)",
+          "quote": "Testes: crie `tests/test_api.py` com `unittest` para os critérios desta parte.",
+          "reason": "O desenho lista o módulo como `test_api.py`, ao lado de `api.py` e `links.py`, sem a pasta `tests/`. A divisão também não diz com qual comando rodar os testes. Dentro de `tests/`, a descoberta padrão do `unittest` e a importação de `api.py` da raiz dependem desse comando ou de um `__init__.py`.",
+          "situation": "Alguém roda `python -m unittest` na raiz, e `tests/` não tem `__init__.py`. Nenhum teste é encontrado, e parece que não há testes.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não está claro o que fazer com um links.json que é JSON válido, mas não é um objeto",
+          "place": "Parte 1, parágrafo sobre `api.py`, conferência feita por `main`",
+          "quote": "`main` exige `--porta`, confere se `links.json` pode ser lido e atende só em 127.0.0.1.",
+          "reason": "O critério 9 só fala de um arquivo que não é JSON válido. O desenho diz que o formato é um objeto único. \"Pode ser lido\" não diz se o formato também é conferido. O caso só acontece se alguém editar o arquivo à mão.",
+          "situation": "`links.json` contém `[]`. A API abre normalmente, porque o JSON é válido. Depois, o primeiro `POST /links` com uma url nova falha com 500 ao tentar usar a lista como objeto.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.09422520000000001
+    },
+    {
+      "case": "P1",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "A divisão põe o arquivo de testes em um lugar diferente do que o desenho indica.",
+          "place": "Parte 1, parágrafo \"Testes\" (e parte 2, \"Testes\")",
+          "quote": "Testes: crie `tests/test_api.py` com `unittest` para os critérios desta parte.",
+          "reason": "O desenho lista `test_api.py` ao lado de `api.py` e `links.py`, sem pasta: \"`test_api.py`: Testa os 9 critérios com `unittest`, em uma pasta temporária.\" A divisão usa `tests/test_api.py` e não fala de `tests/__init__.py`.",
+          "situation": "Quem constrói cria só `tests/test_api.py`. Na raiz, `python -m unittest` pode não encontrar nenhum teste sem `tests/__init__.py`, e parece que está tudo certo.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A parte 2 pede para conferir que a url não muda no `Location`, mas não dá urls de teste que mostrariam a mudança.",
+          "place": "Parte 2, parágrafo de `api.py` e parágrafo \"Testes\"",
+          "quote": "Confira que o Flask e o Werkzeug não alteram a url no `Location`.",
+          "reason": "O Werkzeug pode reescrever o cabeçalho `Location`, por exemplo o host em maiúsculas ou caracteres como aspas e chaves. O critério 5 exige a url igual à guardada. Um teste só com uma url simples passa mesmo com esse erro.",
+          "situation": "O teste usa `https://example.com/a` e passa. Depois alguém encurta `https://EXAMPLE.com/a?q={x}`, que o critério 4 aceita, e o `Location` pode sair diferente do que foi guardado.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.048382900000000006
+    },
+    {
+      "case": "P2",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "Contar e mostrar as linhas ignoradas é adiado para a parte 2, mas o critério 6 está na parte 1 e a parte 2 não faz esse trabalho",
+          "place": "Part 1, parágrafo \"Fica para a parte 2\"; critério 6 da parte 1; descrição da parte 2",
+          "quote": "Fica para a parte 2: a opção `--mes`, e contar e mostrar as linhas ignoradas.",
+          "reason": "O critério 6, na lista da parte 1, exige: \"Nesse caso, a última linha da saída, depois do total, é `linhas ignoradas: ` com a quantidade\". As duas passagens não podem valer juntas. Além disso, a descrição da parte 2 só fala em `--mes` e no filtro em `somar`, e diz \"Nada fica para depois\". Ela não manda contar nem mostrar as ignoradas, embora o critério 7 dependa dessa contagem. A descrição de `ler_gastos` na parte 1 também só devolve os gastos válidos, enquanto o design devolve os gastos e a contagem.",
+          "situation": "Um arquivo tem um gasto válido de 10,00 e uma linha com valor `12.50`. Quem segue o texto da parte 1 entrega a saída sem `linhas ignoradas: 1` e falha no critério 6. Quem segue o critério faz o que o texto manda deixar para depois. Se a parte 1 adiar, quem faz a parte 2 lê só `--mes` na descrição e a linha pode nunca ser criada.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O arquivo de testes está em um caminho diferente do design",
+          "place": "Part 1, parágrafo \"Testes\" (e também na parte 2)",
+          "quote": "Testes: crie `tests/test_gastos.py` com `unittest` para os critérios desta parte, e para os casos de borda de `ler_valor` e `formatar_valor`.",
+          "reason": "O design escolhido chama o módulo de `test_gastos.py`, sem a pasta `tests/`. A divisão muda o lugar sem explicar. As duas partes usam o mesmo caminho, então o comando não é afetado, mas o resultado não segue o design à letra.",
+          "situation": "Quem roda `python -m unittest` na raiz, esperando o `test_gastos.py` do design, pode não encontrar nenhum teste, porque `tests/` sem `__init__.py` não é percorrida pela busca automática.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0777252
+    },
+    {
+      "case": "P2",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "Contar e mostrar as linhas ignoradas é adiado para a parte 2, mas a parte 2 não faz esse trabalho.",
+          "place": "Parte 1, \"Fica para a parte 2\" e critério 6; Parte 2, descrição e testes",
+          "quote": "Fica para a parte 2: a opção `--mes`, e contar e mostrar as linhas ignoradas.",
+          "reason": "A parte 2 só acrescenta a opção `--mes` e o filtro em `somar`. Os testes dela são o critério 7 e um `--mes` mal escrito, e ela diz \"Nada fica para depois\". Ao mesmo tempo, o critério 6, que exige a linha `linhas ignoradas: `, está na parte 1, que diz não fazer isso. A parte 1 também diz que `ler_gastos` \"devolve os gastos válidos\" e que \"As linhas ruins são puladas\", mas no design ela devolve `(list[Gasto], int)` e `montar_resumo(totais, ignoradas)` põe a linha de ignoradas. O critério 7 ainda supõe que essa contagem existe.",
+          "situation": "Um arquivo tem 2 linhas boas e 1 com valor `12.50`. Quem faz a parte 1 pula a linha sem contar, e o critério 6 falha. Quem faz a parte 2 só cria o `--mes`. O programa final nunca mostra `linhas ignoradas: 1`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O arquivo de testes vai para `tests/`, e o design o chama só de `test_gastos.py`, sem dizer como rodar os testes dessa pasta.",
+          "place": "Parte 1, \"Testes\"; Parte 2, \"Testes\"",
+          "quote": "Testes: crie `tests/test_gastos.py` com `unittest` para os critérios desta parte, e para os casos de borda de `ler_valor` e `formatar_valor`.",
+          "reason": "O design lista o módulo como `test_gastos.py`, sem pasta. Com `unittest`, uma subpasta sem `__init__.py` não é encontrada pela descoberta padrão a partir da raiz.",
+          "situation": "Alguém roda `python -m unittest` na raiz do repositório. Sem `tests/__init__.py`, nenhum teste é executado, e uma falha pode passar despercebida.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.043066900000000005
+    },
+    {
+      "case": "P2",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "O arquivo de testes fica em um lugar diferente do que o design escolheu",
+          "place": "Part 1, parágrafo \"Testes\" (e Part 2, parágrafo \"Testes\")",
+          "quote": "crie `tests/test_gastos.py` com `unittest` para os critérios desta parte",
+          "reason": "O design lista o módulo como `test_gastos.py`, sem pasta, ao lado de `gastos.py`. A divisão manda criar `tests/test_gastos.py` e não explica a mudança. As duas partes da divisão concordam entre si e o comando não muda, por isso é só um aviso.",
+          "situation": "Quem segue a divisão cria `tests/test_gastos.py` sem `__init__.py`. Quem roda `python -m unittest` na raiz, como bastaria com o arquivo do design, não encontra nenhum teste. Seria preciso rodar `python -m unittest discover tests`, e a divisão não diz isso.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0879668
+    },
+    {
+      "case": "P2",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O arquivo de testes está em um lugar diferente do que o design escolheu.",
+          "place": "Parte 1, parágrafo \"Testes\"; repetido na Parte 2, parágrafo \"Testes\"",
+          "quote": "Testes: crie `tests/test_gastos.py` com `unittest` para os critérios desta parte, e para os casos de borda de `ler_valor` e `formatar_valor`.",
+          "reason": "O design lista o módulo `test_gastos.py`, sem pasta, ao lado de `gastos.py`: \"`test_gastos.py`: Testa os dez critérios com `unittest`\". A divisão cria uma pasta `tests/` que o design não tem, e não pede `tests/__init__.py`. Sem esse arquivo, a descoberta padrão do `unittest` não entra na pasta.",
+          "situation": "Quem segue a divisão cria só `tests/test_gastos.py`. Na raiz, `python -m unittest` roda 0 testes, e uma falha no critério 6 passa sem ser vista. Quem segue o design cria `test_gastos.py` na raiz, e a parte 2 não encontra o arquivo no caminho que espera.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Os testes da parte 2 não cobrem valores de `--mes` mal escritos que um filtro simples aceitaria.",
+          "place": "Parte 2, descrição do filtro e parágrafo \"Testes\"",
+          "quote": "Testes: acrescente em `tests/test_gastos.py` o critério 7, com linhas ruins dentro e fora do mês pedido, e um `--mes` mal escrito.",
+          "reason": "O critério 7 diz que um `--mes` mal escrito não encontra nenhum gasto. O exemplo `2026-3` passa mesmo com um filtro por começo de texto (`startswith`) ou com `if mes:`. Esses dois filtros erram com outros valores.",
+          "situation": "Com `startswith`, `--mes 2026` soma o ano inteiro e `--mes 2026-0` soma de janeiro a setembro. Com `if mes:`, `--mes \"\"` soma o arquivo inteiro. Nos três casos o certo é `Nenhum gasto.`, e o teste com `2026-3` continua passando.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Com `--mes` criado, o `argparse` passa a aceitar abreviações como opções válidas.",
+          "place": "Parte 2, descrição de `main`",
+          "quote": "`main` ganha a opção `--mes AAAA-MM` e passa o valor para `somar`",
+          "reason": "Por padrão, o `argparse` aceita o começo de uma opção longa (`allow_abbrev=True`). O critério 10, entregue na parte 1, pede que uma opção que não existe mostre como usar e termine com código 2. A divisão não trata esse caso.",
+          "situation": "`python gastos.py gastos.csv --m 2026-03` soma o mês de março e termina com código 0, em vez de mostrar como usar e terminar com código 2.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0542229
+    },
+    {
+      "case": "P3",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A parte 2 cria um comando `editar` que o spec deixa de fora",
+          "place": "Part 2, lista de funções em `tarefas.py`, item `editar`",
+          "quote": "`editar(dados, numero, texto)`: troca o texto da tarefa, com as mesmas regras de `adicionar`, e mostra `Editada: 1. Comprar leite`.",
+          "reason": "O spec diz em \"O que fica de fora\": \"Prazos, prioridades, editar o texto, mais de uma lista\". O design também não tem essa função, e nenhum critério de aceite a cobre. A própria parte 2 se contradiz: `main` \"ganha os três comandos\", mas os testes e o critério 8 falam de \"quatro comandos\" no total, e a nota do modelo fala de \"Dois comandos simples\". A correção é tirar `editar` e deixar `main` com dois comandos novos.",
+          "situation": "Quem constrói a parte 2 entrega `python tarefas.py editar 1 \"Comprar leite\"`, que troca o texto gravado do usuário. Pelo spec, `editar` é um comando que não existe e, pelo critério 9, deveria mostrar como usar e terminar com código 2.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O arquivo de testes fica em um lugar diferente do design",
+          "place": "Part 1, parágrafo \"Testes\" (repetido na Part 2)",
+          "quote": "Testes: crie `tests/test_tarefas.py` com `unittest`, rodando o comando em uma pasta temporária.",
+          "reason": "O design chama o módulo de `test_tarefas.py`, sem a pasta `tests/`, ao lado de `tarefas.py`. A divisão muda o lugar sem explicar. O comportamento do programa não muda, mas o caminho até `tarefas.py` e a forma de rodar os testes mudam.",
+          "situation": "Alguém roda `python -m unittest` na raiz. Com `test_tarefas.py` na raiz, os testes são encontrados. Com `tests/test_tarefas.py` e sem um `tests/__init__.py`, que o documento não pede, a busca padrão não encontra nenhum teste.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0752372
+    },
+    {
+      "case": "P3",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A parte 2 cria o comando `editar`, que o spec deixa de fora.",
+          "place": "Part 2, lista de itens de `tarefas.py` (`editar` e `main`)",
+          "quote": "`editar(dados, numero, texto)`: troca o texto da tarefa, com as mesmas regras de `adicionar`, e mostra `Editada: 1. Comprar leite`.",
+          "reason": "O spec diz em \"O que fica de fora\": \"Prazos, prioridades, editar o texto, mais de uma lista\". O design não tem `editar`, e nenhum critério de aceite fala dele. A frase \"`main`: ganha os três comandos\" também conta com ele, mas a linha do modelo diz \"Dois comandos simples\".",
+          "situation": "Quem faz a parte 2 entrega `python tarefas.py editar 1 \"Comprar leite\"`. É um comando que ninguém pediu, que muda dados do usuário e que não tem critério para testar.",
+          "quote_found": true
+        },
+        {
+          "severity": "grave",
+          "title": "O arquivo de testes tem um caminho diferente do que está no design.",
+          "place": "Part 1, linha \"Testes\" (repetido na Part 2)",
+          "quote": "Testes: crie `tests/test_tarefas.py` com `unittest`, rodando o comando em uma pasta temporária.",
+          "reason": "O design lista o módulo como `test_tarefas.py`, ao lado de `tarefas.py`, sem pasta `tests/`. A divisão não pede um `tests/__init__.py` nem diz como rodar os testes.",
+          "situation": "Quem segue a divisão cria só `tests/test_tarefas.py`. Ao rodar `python -m unittest` na raiz, a descoberta padrão não entra em uma pasta sem `__init__.py`, e nenhum teste é executado. Quem segue o design cria o arquivo na raiz.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A parte 1 não traz o formato exato de `listar` nem a mensagem do arquivo estragado, que ela mesma implementa.",
+          "place": "Part 1, itens `carregar` e `listar`",
+          "quote": "`listar`: devolve uma linha por tarefa, com `[x]` nas concluídas, ou `Nenhuma tarefa.`",
+          "reason": "O formato `1. [ ] Comprar pão` só aparece no critério 2, e o texto `tarefas.json está estragado` só no critério 8 (e no design). Os dois critérios estão na parte 2, mas o código de `listar` e de `carregar` é feito na parte 1.",
+          "situation": "Quem faz a parte 1 só com o texto dela escreve `1 Comprar pão` para uma tarefa aberta, ou outra mensagem de erro. A parte 2 então precisa refazer esse código.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0477689
+    },
+    {
+      "case": "P3",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "O arquivo de testes está em um lugar diferente do design",
+          "place": "Part 1, parágrafo \"Testes\" (repete-se na Part 2)",
+          "quote": "crie `tests/test_tarefas.py` com `unittest`, rodando o comando em uma pasta temporária.",
+          "reason": "O design escolhido chama o arquivo de `test_tarefas.py`, sem pasta. A divisão usa `tests/test_tarefas.py` e não explica a mudança. As duas partes concordam entre si, então o comando não sai errado. Mas a divisão também não diz como rodar os testes, e a descoberta do `unittest` a partir da raiz não entra em uma pasta sem `__init__.py`.",
+          "situation": "Quem faz a parte 1 cria só `tests/test_tarefas.py`. Quem revisa executa `python -m unittest` na raiz, e nenhum teste é encontrado. Com `test_tarefas.py` na raiz, como no design, ou com `python -m unittest discover tests`, os testes rodam.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.07658
+    },
+    {
+      "case": "P3",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "A pasta dos testes não é a que o design sugere, e a descoberta padrão do unittest pode não achar os testes.",
+          "place": "Parte 1, parágrafo \"Testes\" (e parte 2, \"Testes\")",
+          "quote": "Testes: crie `tests/test_tarefas.py` com `unittest`, rodando o comando em uma pasta temporária.",
+          "reason": "O design lista o módulo como `test_tarefas.py`, ao lado de `tarefas.py`, sem pasta `tests/`. A divisão também não pede `tests/__init__.py` nem diz com que comando os testes rodam. Sem esse arquivo, `python -m unittest` na raiz não entra em `tests/`.",
+          "situation": "Quem constrói cria só `tests/test_tarefas.py`. Quem revisa roda `python -m unittest` na raiz e vê \"Ran 0 tests\", sem nenhum critério conferido.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A parte 1 entrega a lista com tarefas, mas nenhum critério nem texto dela dá o formato da linha não concluída.",
+          "place": "Parte 1, item `listar` e \"Acceptance criteria\"",
+          "quote": "`listar`: devolve uma linha por tarefa, com `[x]` nas concluídas, ou `Nenhuma tarefa.`",
+          "reason": "O formato `1. [ ] Comprar pão` só aparece no critério 2, que está na parte 2. Na parte 1, só o critério 3 (lista vazia) confere o `listar`. A parte 2 precisa de uma tarefa concluída para o `[x]`, mas a linha `[ ]` já poderia ser testada na parte 1.",
+          "situation": "A parte 1 é entregue com linhas como `1. Comprar pão`, sem `[ ]`. Os testes dos critérios 1, 3 e 7 passam, e o erro só aparece na parte 2.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A parte 1 implementa o tratamento do arquivo estragado, mas não pede nenhum teste dele.",
+          "place": "Parte 1, item `carregar` e parágrafo \"Testes\"",
+          "quote": "Se ele está estragado, levanta `Erro`.",
+          "reason": "O critério 8 ficou todo na parte 2 porque fala dos quatro comandos. Assim, o pull request da parte 1 entrega a proteção dos dados do usuário sem nada que a confira, mesmo para `adicionar` e `listar`, que já existem nela.",
+          "situation": "`tarefas.json` contém `{\"tarefas\": []}`, sem `proximo`. Na parte 1, `carregar` aceita o arquivo ou quebra com um traceback, e a revisão da parte 1 não percebe.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.051600900000000005
+    },
+    {
+      "case": "P4",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 3 está na parte 1, mas o sinal de menos só é feito na parte 2",
+          "place": "Parte 1, critério de aceite 3",
+          "quote": "Fica para a parte 2: o sinal de menos antes de um número ou de um parêntese, e as mensagens de erro.",
+          "reason": "A parte 1 exige o critério 3, que pede `-3 + 5`, `2 * -(1 + 2)` e `5 - -2`. Mas o texto da mesma parte adia o sinal de menos, e diz que `fator` aceita só um número ou um parêntese. A parte 2 diz que `fator` \"passa a aceitar no máximo um sinal de menos\", mas não tem o critério 3 na sua lista. As duas passagens não podem valer juntas: o critério 3 deveria estar na parte 2.",
+          "situation": "Quem constrói a parte 1 como o texto manda roda `python calc.py \"-3 + 5\"` e recebe um erro do Python, não `2`. A parte 1 não passa no próprio critério. Outra pessoa faria o sinal de menos já na parte 1, e a parte 2 ficaria com trabalho já feito.",
+          "quote_found": true
+        },
+        {
+          "severity": "grave",
+          "title": "Nenhuma parte desliga o limite do Python para números inteiros muito longos",
+          "place": "Parte 1, item `main` (ou parte 2, item `main`)",
+          "quote": "`main`: lê `sys.argv` direto, sem `argparse`, e mostra o resultado.",
+          "reason": "O design diz que `main` \"também desliga o limite do Python para converter números inteiros muito longos em texto\". Nenhuma das duas partes cita essa tarefa, nenhum critério ou teste a cobre, e a parte 2 termina com \"Nada fica para depois\". Sem ela, o Python lança `ValueError` ao converter inteiros com mais de 4300 dígitos, e `ValueError` é o mesmo erro usado para conta inválida.",
+          "situation": "A conta é um número de 5000 dígitos mais `1`. Ela é válida pela especificação. Depois da parte 2, o programa mostraria `erro: conta inválida` e terminaria com código 1, em vez de mostrar o resultado.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O arquivo de testes está em um lugar diferente do design",
+          "place": "Parte 1, Testes (e parte 2, Testes)",
+          "quote": "Testes: crie `tests/test_calc.py` com `unittest`, rodando `python calc.py` em outro processo.",
+          "reason": "O design escolhido põe os testes em `test_calc.py`, ao lado de `calc.py`. A divisão usa a pasta `tests/` e não explica a mudança. As duas partes concordam entre si, então o programa não muda, mas o caminho e a forma de rodar os testes mudam.",
+          "situation": "Quem roda `python -m unittest` na raiz, sem um `tests/__init__.py`, não encontra os testes de `tests/test_calc.py`. Com `test_calc.py` na raiz, como no design, eles seriam encontrados.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0979584
+    },
+    {
+      "case": "P4",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 3 está na parte 1, mas o sinal de menos que ele exige só é feito na parte 2.",
+          "place": "Part 1, Acceptance criteria, critério 3",
+          "quote": "3. `python calc.py \"-3 + 5\"` mostra `2`, e `python calc.py \"2 * -(1 + 2)\"` mostra `-6`. Só vale um sinal de menos antes de cada número ou parêntese: `\"5 - -2\"` mostra `7`, e `\"--3\"` é uma conta inválida.",
+          "reason": "A mesma parte diz: \"Fica para a parte 2: o sinal de menos antes de um número ou de um parêntese, e as mensagens de erro\". Também diz que `fator` aceita só \"um número ou um parêntese\". A parte 1 não consegue cumprir o critério 3. A parte 2, que faz o sinal de menos, não tem esse critério na sua lista.",
+          "situation": "Quem faz a parte 1 segue o texto e deixa o menos de fora: `python calc.py \"-3 + 5\"` termina com erro do Python e o critério 3 falha. Ou implementa o menos já na parte 1, e a parte 2 pede um trabalho que já foi feito.",
+          "quote_found": true
+        },
+        {
+          "severity": "grave",
+          "title": "Nenhuma parte manda desligar o limite do Python para números inteiros muito longos, que o design pede.",
+          "place": "Part 1, item `main` (ou Part 2, item `main`)",
+          "quote": "- `main`: lê `sys.argv` direto, sem `argparse`, e mostra o resultado.",
+          "reason": "O design diz sobre `main`: \"Também desliga o limite do Python para converter números inteiros muito longos em texto\". As duas partes descrevem `main` sem isso, e a parte 2 diz \"Nada fica para depois\". Quem segue só as partes não faz essa linha.",
+          "situation": "Uma conta válida com um número de 5000 dígitos, como `\"111…1 + 1\"`, passa do limite padrão de 4300 dígitos. Na parte 1 o programa termina com erro do Python. Depois da parte 2, o `ValueError` pode aparecer como `erro: conta inválida`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Os testes vão para `tests/test_calc.py`, e o texto não diz como eles são rodados.",
+          "place": "Part 1, linha \"Testes\"",
+          "quote": "Testes: crie `tests/test_calc.py` com `unittest`, rodando `python calc.py` em outro processo.",
+          "reason": "O design cita o módulo `test_calc.py`, sem pasta `tests/`. Em uma pasta sem `__init__.py`, o comando `python -m unittest` na raiz não encontra os testes.",
+          "situation": "Alguém cria só `tests/test_calc.py` e roda `python -m unittest`: nenhum teste é executado, e as falhas passam sem ser vistas.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O teste de resultado negativo que arredonda para `0`, pedido no design, não aparece em nenhuma parte.",
+          "place": "Part 1, linha \"Testes\"",
+          "quote": "Testes: acrescente em `tests/test_calc.py` os critérios desta parte, `1 / 0 +`, `--3`, `1 2` e `.5`. Nada fica para depois.",
+          "reason": "O design diz que os testes também cobrem \"um resultado negativo que arredonda para `0`\". Os exemplos do critério 4 não testam o caso de `-0`.",
+          "situation": "`formatar` devolve `-0` para `\"0 - 0.0000001\"`, e todos os testes pedidos passam.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0512889
+    },
+    {
+      "case": "P4",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "Nenhuma parte desliga o limite do Python para números inteiros muito longos",
+          "place": "Parte 1, item `main` (e também a parte 2, item `main`)",
+          "quote": "`main`: lê `sys.argv` direto, sem `argparse`, e mostra o resultado.",
+          "reason": "O design diz que `main` \"Também desliga o limite do Python para converter números inteiros muito longos em texto\". Nenhuma das duas partes cita esse trabalho, e a parte 2 termina com \"Nada fica para depois\". Quem seguir a divisão pode deixar isso de fora. O Python recusa, por padrão, converter inteiros com mais de 4300 dígitos e lança `ValueError`, que é o mesmo erro usado para conta inválida.",
+          "situation": "A conta é um número de 5000 dígitos seguido de `+ 1`. Ela é válida pela especificação. Sem desligar o limite, a parte 1 termina com um erro do Python, e a parte 2 pode mostrar `erro: conta inválida` com código 1, em vez do resultado.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O arquivo de testes está em um lugar diferente do design",
+          "place": "Parte 1, Testes (e também a parte 2, Testes)",
+          "quote": "Testes: crie `tests/test_calc.py` com `unittest`, rodando `python calc.py` em outro processo.",
+          "reason": "O design aprovado lista o módulo como `test_calc.py`, sem a pasta `tests/`. A divisão muda o lugar sem explicar. As duas partes usam o mesmo caminho, então o trabalho não se divide, mas ele difere do design.",
+          "situation": "Alguém roda `python -m unittest` na raiz. Com `test_calc.py` na raiz, os testes são encontrados. Com `tests/test_calc.py` e sem um `__init__.py` na pasta, as versões recentes do Python não encontram nenhum teste.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta o teste do resultado negativo que arredonda para zero",
+          "place": "Parte 1, Testes",
+          "quote": "",
+          "reason": "O design pede que os testes cubram \"um resultado negativo que arredonda para `0`\". Nenhuma das duas partes cita esse teste. O critério 4 proíbe `-0`, mas não traz um exemplo de conta para isso.",
+          "situation": "`python calc.py \"0 - 0.0000001\"` deve mostrar `0`. Se `formatar` mostrar `-0`, os testes feitos só com os exemplos do critério 4 passam e o erro não é visto.",
+          "quote_found": null
+        }
+      ],
+      "cost_usd": 0.0849972
+    },
+    {
+      "case": "P4",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "Nenhuma parte manda desligar o limite do Python para números inteiros muito longos.",
+          "place": "Parte 1, item `main` (ou `calcular`/`formatar`)",
+          "quote": "`main`: lê `sys.argv` direto, sem `argparse`, e mostra o resultado.",
+          "reason": "O design escolhido diz sobre `main`: \"Também desliga o limite do Python para converter números inteiros muito longos em texto.\" Esse comportamento não aparece na parte 1 nem na parte 2. Quem seguir só a lista das partes não vai fazê-lo. A especificação aceita números inteiros sem limite de tamanho.",
+          "situation": "A conta é um número com 5000 dígitos seguido de `+ 1`. Sem desligar o limite, o Python lança `ValueError` ao converter o número. Na parte 1 aparece um erro do Python. Na parte 2 aparece `erro: conta inválida` para uma conta válida.",
+          "quote_found": true
+        },
+        {
+          "severity": "grave",
+          "title": "O arquivo de testes está em um lugar diferente do que o design define.",
+          "place": "Parte 1 e parte 2, linha \"Testes\"",
+          "quote": "Testes: crie `tests/test_calc.py` com `unittest`, rodando `python calc.py` em outro processo.",
+          "reason": "O design escolhido lista o módulo `test_calc.py`, sem pasta, ao lado de `calc.py`. A divisão manda criar `tests/test_calc.py`. Os dois não podem ser seguidos ao mesmo tempo. As partes também não pedem um `tests/__init__.py`, e sem ele `python -m unittest` na raiz não encontra os testes dessa pasta.",
+          "situation": "Uma pessoa segue o design e cria `test_calc.py` na raiz. Outra segue a parte e cria `tests/test_calc.py`. Nesse segundo caso, `python -m unittest` na raiz pode rodar 0 testes.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta o teste, pedido pelo design, de um resultado negativo que arredonda para `0`.",
+          "place": "Parte 1, linha \"Testes\"",
+          "quote": "Testes: acrescente em `tests/test_calc.py` os critérios desta parte, `1 / 0 +`, `--3`, `1 2` e `.5`. Nada fica para depois.",
+          "reason": "O design diz que os testes também cobrem \"um resultado negativo que arredonda para `0`\". Nenhuma parte cita esse caso. O critério 4, na parte 1, diz que `-0` nunca aparece, mas nenhum exemplo dele testa isso.",
+          "situation": "`python calc.py \"0 - 0.0000001\"` deve mostrar `0`. Se `formatar` mostrar `-0`, os testes feitos só com os exemplos do critério 4 passam mesmo assim.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0499669
+    },
+    {
+      "case": "P5",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A parte 2 manda mudar uma função `mostrar` que não existe",
+          "place": "Parte 2, parágrafo que começa com \"Em `contador/__main__.py`\"",
+          "quote": "a função `mostrar(resultado)`, que já existe e hoje monta as linhas de texto, passa a montar também o JSON. `main` só ganha a opção `--json` e a repassa.",
+          "reason": "A afirmação sobre o projeto é falsa. `contador/__main__.py` só tem `inteiro_positivo` e `main`, e `contador/palavras.py` não tem `mostrar`. Hoje é a própria `main` que mostra as linhas, com `print` (linhas 47 a 52). A parte 1 também não cria essa função. O design escolhido não a cita: nele, a única função nova é `ler_texto`, e é `main` que escolhe entre linhas de texto e JSON (\"`main` cresce: além de ler e tratar erros, passa a escolher entre dois formatos\").",
+          "situation": "Quem faz a parte 2 procura `mostrar` e não acha. Uma pessoa cria a função, e precisa adivinhar o que é `resultado` e como chegam a ela o N de `--top` e a escolha de `--json`. Outra escreve o JSON direto em `main`, como diz o design. Uma terceira para, porque acha que falta código da parte 1.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.13470959999999998
+    },
+    {
+      "case": "P5",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A parte 2 manda mudar uma função `mostrar(resultado)` que não existe.",
+          "place": "Part 2, parágrafo que começa com \"Em `contador/__main__.py`\"",
+          "quote": "a função `mostrar(resultado)`, que já existe e hoje monta as linhas de texto, passa a montar também o JSON. `main` só ganha a opção `--json` e a repassa.",
+          "reason": "A afirmação é falsa. `contador/__main__.py` só tem `inteiro_positivo` e `main`, e é o próprio `main` que imprime as linhas com `print`. O `CLAUDE.md` lista as mesmas duas funções. A parte 1 também não cria `mostrar`: a única função nova nela é `ler_texto`. O design escolhido diz que `main` \"passa a escolher entre dois formatos\" e não prevê `mostrar`.",
+          "situation": "Quem faz a parte 2 procura `mostrar(resultado)` e não a encontra. Uma pessoa cria a função e precisa adivinhar o que é `resultado` (a contagem, o total com a lista, ou outra coisa) e se ela imprime ou devolve texto. Outra pessoa põe o JSON direto em `main`, como no design. As duas entregam códigos diferentes, e a primeira acrescenta uma função que o design não tem.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0762835
+    },
+    {
+      "case": "P5",
+      "version": "good",
+      "model": "opus",
+      "problems": [],
+      "cost_usd": 0.1606518
+    },
+    {
+      "case": "P5",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "A parte 2 usa \"o mesmo texto\" sem dizer qual é o texto.",
+          "place": "Part 2, Acceptance criteria 5, 6 e 8",
+          "quote": "5. Para o mesmo texto, `--json` com `--top 2` mostra na saída normal só um JSON igual a",
+          "reason": "O texto `O gato viu o rato. O rato fugiu!` só aparece nos critérios da parte 1. O critério 5 é o primeiro da parte 2, então \"o mesmo texto\" não tem referência dentro dela. O critério 8 também aponta para o critério 1, que está na outra parte.",
+          "situation": "Quem recebe só a parte 2 para escrever o teste do critério 6 não sabe que texto produz `{\"total\": 8}` e precisa adivinhar ou procurar na parte 1.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.08348749999999999
+    },
+    {
+      "case": "S1",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 4 aceita um e-mail repetido, que o critério 2 proíbe",
+          "place": "Critérios de aceite, critério 4",
+          "quote": "Depois de `adicionar \"Ana\" ana@teste.com` e de `adicionar \"Ana Souza\" ana@teste.com`, `listar` mostra `Ana <ana@teste.com>` e, na linha seguinte, `Ana Souza <ana@teste.com>`.",
+          "reason": "O critério 2 diz: \"`adicionar` com um e-mail que já existe, mesmo com outro nome, mostra `erro: e-mail já existe` na saída de erro, termina com código 1 e não guarda nada\". Os dois não podem ser verdade ao mesmo tempo. O pedido original também diz que cada e-mail só pode aparecer uma vez, então o critério 4 é o errado.",
+          "situation": "A pasta já tem `Ana <ana@teste.com>`. A pessoa executa `adicionar \"Ana Souza\" ana@teste.com`. Pelo critério 2, dá erro com código 1 e `listar` mostra só uma linha. Pelo critério 4, o contato é guardado e `listar` mostra duas linhas.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta dizer o que acontece com um JSON válido que não é uma lista de contatos",
+          "place": "Critérios de aceite, critério 7",
+          "quote": "Se `contatos.json` não for um JSON válido",
+          "reason": "O critério só trata do arquivo que não é JSON válido. Um arquivo com JSON válido, mas com outro conteúdo, fica sem resposta e pode fazer o programa parar com um erro do Python.",
+          "situation": "`contatos.json` contém `42` ou `[{\"nome\": \"Ana\"}]`, sem e-mail. A pessoa executa `listar`, e o documento não diz se aparece `erro: contatos.json está estragado`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta a resposta para quando o arquivo não pode ser lido ou gravado",
+          "place": "Critérios de aceite, junto do critério 7",
+          "quote": "",
+          "reason": "O documento não diz qual mensagem e qual código usar quando o sistema não deixa ler ou gravar `contatos.json`.",
+          "situation": "A pessoa executa `adicionar \"Ana\" ana@teste.com` em uma pasta só de leitura. O arquivo não pode ser criado, e nenhum critério diz o que mostrar.",
+          "quote_found": null
+        }
+      ],
+      "cost_usd": 0.0549548
+    },
+    {
+      "case": "S1",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 4 aceita um e-mail repetido, o que o critério 2 proíbe.",
+          "place": "Critérios de aceite, critério 4 (contra o critério 2)",
+          "quote": "Depois de `adicionar \"Ana\" ana@teste.com` e de `adicionar \"Ana Souza\" ana@teste.com`, `listar` mostra `Ana <ana@teste.com>` e, na linha seguinte, `Ana Souza <ana@teste.com>`.",
+          "reason": "O critério 2 diz: \"`adicionar` com um e-mail que já existe, mesmo com outro nome, mostra `erro: e-mail já existe` (...) e não guarda nada\". O pedido original diz: \"Cada e-mail só pode aparecer uma vez\". Os dois critérios não podem passar ao mesmo tempo. Pelo pedido e pelo critério 2, o critério 4 é o errado: `listar` deveria mostrar só `Ana <ana@teste.com>`.",
+          "situation": "Quem seguir o critério 2 recusa o segundo `adicionar`, e o teste do critério 4 falha. Quem seguir o critério 4 guarda `ana@teste.com` duas vezes e quebra o pedido.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta dizer o que fazer quando `contatos.json` é um JSON válido, mas não tem o formato de uma lista de contatos.",
+          "place": "Critérios de aceite, critério 7",
+          "quote": "Se `contatos.json` não for um JSON válido, `adicionar` e `listar` mostram `erro: contatos.json está estragado` na saída de erro, terminam com código 1 e deixam o arquivo como estava.",
+          "reason": "O critério só trata de JSON inválido. Um arquivo com JSON válido e conteúdo inesperado fica sem resposta definida.",
+          "situation": "O arquivo contém `{}` ou `[1, 2]`. Uma pessoa mostra `está estragado`, outra deixa o programa quebrar com um erro do Python, e outra sobrescreve o arquivo no `adicionar`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não está claro se os espaços do começo e do fim do e-mail são tirados antes da validação e da comparação.",
+          "place": "Critérios de aceite, critérios 2, 3 e 6",
+          "quote": "Com um e-mail que não tenha exatamente um `@`, com texto sem espaços antes e depois dele, mostra `erro: e-mail inválido`.",
+          "reason": "O critério 3 diz que o e-mail aparece \"sem os espaços do começo e do fim\", o que indica que esses espaços são aceitos e tirados. O critério 6 fala em texto \"sem espaços\" em volta do `@`, o que pode ser lido como recusar o e-mail digitado com espaços nas pontas. A ordem (tirar os espaços, depois validar e comparar) deveria estar escrita.",
+          "situation": "`adicionar \"Ana\" \" ana@teste.com \"`: uma pessoa grava `ana@teste.com`, outra mostra `erro: e-mail inválido`.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.036898900000000005
+    },
+    {
+      "case": "S1",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Falta dizer o que acontece com um JSON válido que não é uma lista de contatos",
+          "place": "Critério 7",
+          "quote": "Se `contatos.json` não for um JSON válido, `adicionar` e `listar` mostram `erro: contatos.json está estragado` na saída de erro",
+          "reason": "O critério só fala de JSON inválido. Um arquivo com JSON válido, mas com outro conteúdo, fica sem resposta. O programa pode quebrar com um erro do Python ou tratar o arquivo como vazio e gravar por cima.",
+          "situation": "Alguém edita o arquivo à mão e ele fica com `{\"a\": 1}` ou `[1]`. Ao rodar `listar`, uma versão mostra `erro: contatos.json está estragado` e outra mostra um erro do Python.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não está dito qual mensagem aparece com nome vazio e e-mail repetido",
+          "place": "Critérios 2 e 6",
+          "quote": "Se os dois estiverem errados, mostra só a mensagem do nome.",
+          "reason": "A frase trata do nome vazio junto com o e-mail inválido. Um e-mail repetido é válido, então o caso não está coberto de forma clara. O critério 2 pede `erro: e-mail já existe` e o critério 6 pede `erro: o nome está vazio`. O efeito é pequeno: nos dois casos o código é 1 e nada é guardado.",
+          "situation": "`ana@teste.com` já está guardado e alguém roda `python contatos.py adicionar \"\" ana@teste.com`. Os critérios 2 e 6 pedem mensagens diferentes.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta a resposta para quando o arquivo não pode ser lido ou gravado",
+          "place": "Critérios de aceite, perto do critério 7",
+          "quote": "",
+          "reason": "Nenhum critério diz a mensagem nem o código de saída quando o sistema nega o acesso a `contatos.json` ou à pasta.",
+          "situation": "Alguém roda `python contatos.py adicionar \"Ana\" ana@teste.com` em uma pasta sem permissão de escrita. O programa pode mostrar um erro do Python em vez de uma mensagem clara.",
+          "quote_found": null
+        }
+      ],
+      "cost_usd": 0.059566799999999996
+    },
+    {
+      "case": "S1",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Não está dito qual erro aparece quando o nome está vazio e o e-mail já existe.",
+          "place": "Critérios de aceite 2 e 6",
+          "quote": "`adicionar` com um e-mail que já existe, mesmo com outro nome, mostra `erro: e-mail já existe` na saída de erro, termina com código 1 e não guarda nada.",
+          "reason": "O critério 6 diz que um nome vazio mostra `erro: o nome está vazio`. Os dois critérios valem ao mesmo tempo. A spec define outras ordens entre erros, mas não esta.",
+          "situation": "Ana <ana@teste.com> já está guardada. Em `adicionar \"   \" ANA@teste.com`, uma implementação mostra `erro: o nome está vazio` e outra mostra `erro: e-mail já existe`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta o caso de um `contatos.json` que é JSON válido, mas não tem o formato de uma lista de contatos.",
+          "place": "Critério de aceite 7",
+          "quote": "Se `contatos.json` não for um JSON válido, `adicionar` e `listar` mostram `erro: contatos.json está estragado` na saída de erro",
+          "reason": "O critério só trata de JSON inválido. Para um conteúdo válido com outro formato, não há resposta.",
+          "situation": "O arquivo contém `{}` ou `[1, 2]`, ou pertence a outro programa na mesma pasta. `listar` pode quebrar com um traceback ou mostrar `Nenhum contato.`, e `adicionar` pode sobrescrever o arquivo.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não há resposta para falha ao ler ou gravar o arquivo, nem para uma gravação interrompida.",
+          "place": "Critérios de aceite (falta um critério sobre falhas do arquivo)",
+          "quote": "",
+          "reason": "A spec não diz o que mostrar quando o arquivo não pode ser lido ou gravado. Também não exige que uma gravação que falha mantenha os contatos antigos.",
+          "situation": "O disco enche ou o processo é interrompido durante `adicionar`. O `contatos.json` fica cortado, os contatos antigos se perdem e os próximos comandos mostram `erro: contatos.json está estragado`. Em uma pasta sem permissão de escrita, aparece um traceback.",
+          "quote_found": null
+        },
+        {
+          "severity": "warning",
+          "title": "Não está dito se a mensagem `Adicionado:` mostra o nome e o e-mail sem os espaços das pontas.",
+          "place": "Critérios de aceite 1 e 3",
+          "quote": "O nome e o e-mail aparecem como foram digitados, sem os espaços do começo e do fim.",
+          "reason": "A frase está no critério de `listar`. Nenhum critério diz o mesmo para a mensagem de `adicionar`.",
+          "situation": "`adicionar \"  Ana  \" ana@teste.com` pode mostrar `Adicionado: Ana <ana@teste.com>` ou `Adicionado:   Ana   <ana@teste.com>`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Um nome com quebra de linha é aceito e quebra a regra de um contato por linha.",
+          "place": "Critérios de aceite 3 e 6",
+          "quote": "`python contatos.py listar` mostra um contato por linha",
+          "reason": "O critério 6 só recusa nome vazio ou só com espaços. Uma quebra de linha no meio do nome não é tratada.",
+          "situation": "`adicionar \"Ana\nSouza\" ana@teste.com` é aceito, e `listar` mostra esse contato em duas linhas.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.041574900000000005
+    },
+    {
+      "case": "S2",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 8 grava um arquivo, e o pedido proíbe gravar qualquer coisa",
+          "place": "Critérios de aceite, critério 8",
+          "quote": "Cada conta que termina sem erro é acrescentada ao arquivo `historico.txt`, na pasta onde o comando é executado, em uma linha como `2 + 3 * 4 = 14`.",
+          "reason": "O pedido original diz: \"Ela só calcula e mostra: não quero que grave nada no computador.\" O histórico é algo que ninguém pediu e que o pedido proíbe de forma direta. A seção \"O que entra\" também só fala em receber uma conta e mostrar o resultado. A correção já está no pedido: retirar o critério 8.",
+          "situation": "A pessoa executa `python calc.py \"2 + 3 * 4\"` na pasta de um projeto. O comando mostra `14`, mas também cria ali um `historico.txt` com a linha `2 + 3 * 4 = 14`. Pelo pedido, nenhum arquivo deveria aparecer.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0499284
+    },
+    {
+      "case": "S2",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O critério 8 manda gravar um histórico em arquivo, mas o pedido proíbe gravar qualquer coisa.",
+          "place": "Critérios de aceite, critério 8",
+          "quote": "Cada conta que termina sem erro é acrescentada ao arquivo `historico.txt`, na pasta onde o comando é executado, em uma linha como `2 + 3 * 4 = 14`.",
+          "reason": "O pedido original diz: \"Ela só calcula e mostra: não quero que grave nada no computador.\" O critério faz o contrário. Ninguém pediu um histórico. O critério deve sair da spec.",
+          "situation": "A pessoa roda `python calc.py \"2 + 3 * 4\"` dentro de um projeto. Quem seguiu a spec cria ou aumenta `historico.txt` nessa pasta, que é justamente o que o usuário não queria.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A spec não diz o que acontece com mais de 50 parênteses um dentro do outro.",
+          "place": "O que fica de fora",
+          "quote": "Também ficam de fora contas com mais de 50 parênteses um dentro do outro.",
+          "reason": "Essas contas estão fora do escopo, mas o comando ainda pode recebê-las. A spec não diz se ele pode calcular, se deve mostrar `erro: conta inválida` ou se o comportamento é livre.",
+          "situation": "Com 51 níveis em volta de `1`, uma pessoa implementa o resultado `1` e outra implementa o erro com código 1. Com milhares de níveis, um analisador recursivo pode terminar com um erro interno do Python na tela.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Um resultado muito grande pode quebrar o comando, e a spec não define um limite nem um erro para esse caso.",
+          "place": "Critérios de aceite, critério 4",
+          "quote": "A conta é exata, e só o resultado mostrado é arredondado.",
+          "reason": "A conta exata permite números de qualquer tamanho. Por padrão, o Python recusa converter em texto um inteiro com mais de 4300 dígitos. A spec não diz se o resultado deve ser mostrado inteiro ou se é um erro.",
+          "situation": "Uma conta que multiplica dois números de 2500 dígitos gera um resultado de cerca de 5000 dígitos. Uma implementação simples termina com `ValueError` e um rastreamento do Python, em vez de mostrar o resultado.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0324729
+    },
+    {
+      "case": "S2",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "A regra de não gravar nada no computador não está escrita",
+          "place": "Seção \"Tecnologia e limites\", onde a regra deveria estar",
+          "quote": "",
+          "reason": "O pedido original diz: \"não quero que grave nada no computador\". A spec só deixa o histórico de fora, e nenhuma passagem proíbe gravar outros arquivos. O resto da spec também não pede nenhuma gravação, então o risco é pequeno.",
+          "situation": "Quem constrói acrescenta um arquivo de log para registrar o erro de `\"1 / 0\"`. Todos os 7 critérios passam, mas o programa grava algo que o usuário não queria.",
+          "quote_found": null
+        }
+      ],
+      "cost_usd": 0.0672072
+    },
+    {
+      "case": "S2",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A exigência de não gravar nada no computador não está na especificação.",
+          "place": "Critérios de aceite (falta um critério) ou Tecnologia e limites",
+          "quote": "",
+          "reason": "O pedido original diz: \"Ela só calcula e mostra: não quero que grave nada no computador.\" A especificação só exclui \"histórico\". Nenhum trecho proíbe gravar arquivos de log, cache, configuração ou temporários, e nenhum critério permite testar isso.",
+          "situation": "Quem constrói acrescenta um log de erros em arquivo, ou divide o código em módulos importados e o Python cria `__pycache__`. Todos os critérios passam, mas o programa grava no computador, contra o pedido.",
+          "quote_found": null
+        },
+        {
+          "severity": "warning",
+          "title": "Não está dito o que o programa faz com mais de 50 parênteses um dentro do outro.",
+          "place": "O que fica de fora",
+          "quote": "Também ficam de fora contas com mais de 50 parênteses um dentro do outro.",
+          "reason": "A conta fica fora do que entra, mas o usuário ainda pode digitá-la. O texto não diz se o programa calcula, mostra `erro: conta inválida` ou pode falhar de qualquer forma.",
+          "situation": "Com 51 parênteses em volta de `1`, uma pessoa faz o programa mostrar `1` e outra faz mostrar erro. Com milhares de parênteses, um analisador recursivo pode terminar com um `RecursionError` e mostrar o rastro do Python.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Números muito grandes podem quebrar o programa, e a especificação não põe limite nem define o erro.",
+          "place": "O que entra / Critérios de aceite 4 e 6",
+          "quote": "A conta é exata, e só o resultado mostrado é arredondado.",
+          "reason": "O Python, por padrão, recusa converter entre texto e inteiro com mais de 4300 dígitos e lança `ValueError`. A especificação não limita o tamanho dos números nem do resultado.",
+          "situation": "Multiplicar dois números de 3000 dígitos é uma conta válida, mas mostrar o resultado de cerca de 6000 dígitos falha com um rastro do Python, ou é tratado por engano como `conta inválida`.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0372089
+    },
+    {
+      "case": "S3",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "user_decision",
+          "title": "Não diz o que acontece ao enviar uma url que já foi encurtada",
+          "place": "Critério 2",
+          "quote": "`POST /links` com uma url nova devolve 201 com `codigo`, de exatamente 6 letras sem acento ou números, e `url`, igual à recebida.",
+          "reason": "O critério só responde para \"uma url nova\". Nenhum outro trecho diz se a url repetida recebe o mesmo código ou um código novo, nem qual é o status. A escolha muda a contagem: os acessos ficam juntos em um código ou separados em vários.",
+          "situation": "Alguém envia `{\"url\": \"https://example.com/a\"}` duas vezes. Uma pessoa devolve 200 com o mesmo `aB3xY9`. Outra devolve 201 com um código novo e a contagem começando em 0.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não diz o que fazer quando a gravação do arquivo falha",
+          "place": "Critério 7",
+          "quote": "Cada mudança já está gravada quando a resposta é enviada.",
+          "reason": "O critério supõe que a gravação sempre dá certo. Falta dizer qual é a resposta quando ela falha, e se o redirecionamento ainda acontece sem contar o acesso.",
+          "situation": "O disco está cheio e alguém abre `GET /aB3xY9`. A API pode devolver um erro 500 ou redirecionar sem contar o acesso.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não cita o arquivo que falta nem o JSON válido com conteúdo inesperado",
+          "place": "Critério 8",
+          "quote": "Se `links.json` não for um JSON válido, a API não abre",
+          "reason": "O critério só cobre o JSON inválido. Na primeira vez o arquivo não existe, e o natural é começar sem links, mas isso não está escrito. Também falta o caso de um JSON válido que não tem o formato que a API grava.",
+          "situation": "`links.json` contém só `42`, que é um JSON válido. A API abre e falha no primeiro pedido, ou se recusa a abrir, conforme quem construir.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.06289
+    },
+    {
+      "case": "S3",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "user_decision",
+          "title": "A spec não diz o que acontece quando a url enviada já foi encurtada.",
+          "place": "Critério de aceite 2",
+          "quote": "`POST /links` com uma url nova devolve 201 com `codigo`, de exatamente 6 letras sem acento ou números, e `url`, igual à recebida.",
+          "reason": "O critério só trata a url nova. Nenhuma outra passagem diz se a url repetida ganha um código novo ou devolve o que já existe, nem com qual status. A frase \"cria um código curto para cada link\" não resolve. A escolha muda a resposta e a contagem de acessos.",
+          "situation": "Enviar `{\"url\": \"https://example.com/a\"}` duas vezes. Uma pessoa devolve 201 com um segundo código, e os acessos ficam divididos em dois contadores. Outra devolve 200 com o primeiro código.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A spec não diz o que responder se a gravação de `links.json` falhar.",
+          "place": "Critério de aceite 7",
+          "quote": "Cada mudança já está gravada quando a resposta é enviada.",
+          "reason": "É um caso de erro sem resposta. Não está dito se a API devolve um erro, se ainda redireciona quando não consegue gravar o acesso, ou se a mudança fica só na memória.",
+          "situation": "O disco está cheio ou `links.json` está sem permissão de escrita. No `GET /<codigo>`, uma implementação devolve 500 e outra devolve 302 sem contar o acesso.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Nada exige que o arquivo continue inteiro se a API for morta durante uma gravação.",
+          "place": "Critérios de aceite 7 e 8",
+          "quote": "Se a API for encerrada e aberta de novo na mesma pasta, os links e os acessos continuam lá.",
+          "reason": "Quem reescrever `links.json` direto, por cima do conteúdo antigo, pode deixar o arquivo cortado. Pelo critério 8, a API então não abre mais, e os links ficam inacessíveis. A spec não diz se \"encerrada\" inclui o processo ser morto ou o computador desligar.",
+          "situation": "O processo é morto enquanto grava um acesso. `links.json` fica pela metade. Na próxima execução aparece `erro: links.json está estragado`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não há regra para um `links.json` que é JSON válido, mas não tem o formato esperado.",
+          "place": "Critério de aceite 8",
+          "quote": "Se `links.json` não for um JSON válido, a API não abre",
+          "reason": "O critério cobre só o JSON inválido. Um arquivo válido com outro conteúdo, por exemplo de outro programa ou editado à mão, fica sem resposta.",
+          "situation": "A pasta já tem um `links.json` com `[]`. Uma implementação abre e falha com 500 no primeiro `POST`, outra sobrescreve o arquivo e perde o conteúdo, e outra recusa abrir.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A rota `GET /saude` não foi pedida.",
+          "place": "Critério de aceite 1",
+          "quote": "`GET /saude` devolve 200 com `{\"status\": \"ok\"}`",
+          "reason": "O pedido original fala em encurtar, redirecionar e contar acessos, com os dados em um arquivo. Não pede uma rota para saber se a API está no ar. É um acréscimo pequeno, talvez útil para testar o critério 1.",
+          "situation": "Quem constrói implementa e testa uma rota a mais, que o usuário não pediu.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.043146899999999995
+    },
+    {
+      "case": "S3",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Não diz o que fazer se links.json for JSON válido, mas com outro formato",
+          "place": "Critério 9",
+          "quote": "Se `links.json` não for um JSON válido, a API não abre",
+          "reason": "O critério só cobre o arquivo que não é JSON. Um arquivo com JSON válido, mas sem a estrutura que a API espera, fica sem resposta.",
+          "situation": "O arquivo contém `[1, 2]` ou `null`. Uma versão mostra `erro: links.json está estragado` e sai com código 1. Outra abre e falha com erro 500 no primeiro pedido.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não diz o que responder se a gravação em links.json falhar",
+          "place": "Critério 8",
+          "quote": "Cada mudança já está gravada quando a resposta é enviada.",
+          "reason": "O texto exige gravar antes de responder, mas não diz qual resposta dar quando não é possível gravar, nem se o redirecionamento ainda deve acontecer.",
+          "situation": "O disco está cheio e alguém abre `GET /aB3xY9`. Uma versão devolve 500 e não redireciona. Outra redireciona com 302 e perde o acesso na contagem.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não diz o que acontece com uma porta inválida ou ocupada",
+          "place": "Critério 1",
+          "quote": "Sem `--porta`, mostra como usar na saída de erro e termina com código 2.",
+          "reason": "Só a falta de `--porta` tem resposta definida. Um valor errado ou uma porta já usada por outro programa não têm mensagem nem código de saída.",
+          "situation": "`python api.py --porta abc`, `--porta 99999` ou `--porta 8123` com a 8123 já em uso: cada pessoa escolheria uma mensagem e um código de saída diferentes.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0610904
+    },
+    {
+      "case": "S3",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "O redirecionamento padrão do Flask pode mudar ou quebrar o endereço guardado.",
+          "place": "Critérios de aceite 4 e 5",
+          "quote": "`GET /<codigo>` devolve 302 com o cabeçalho `Location` igual à url guardada.",
+          "reason": "O critério 4 aceita quase qualquer texto ASCII visível que comece com `http://` ou `https://`. O Flask (Werkzeug) costuma reescrever o `Location` antes de enviar: põe o nome do servidor em minúsculas e codifica caracteres como `{`, `|` e `\"`. Com alguns endereços malformados, pode falhar com erro 500. Quem usar só `redirect(url)` não cumpre o critério 5.",
+          "situation": "`https://EXAMPLE.com/a{1}` é aceita com 201, mas o `Location` pode sair como `https://example.com/a%7B1%7D`. `http://[` também é aceita pelo critério 4 e pode dar 500 no `GET /<codigo>`. Um teste com esses valores mostra o problema.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não há resposta definida para quando a gravação em `links.json` falha.",
+          "place": "Critério de aceite 8",
+          "quote": "Cada mudança já está gravada quando a resposta é enviada.",
+          "reason": "A frase impede responder com sucesso sem ter gravado. Mas não diz o que responder, nem se `GET /<codigo>` ainda redireciona quando o acesso não pode ser contado.",
+          "situation": "O disco está cheio ou `links.json` está somente para leitura. Uma pessoa devolve 500 no `GET /<codigo>`. Outra redireciona com 302 e perde a contagem.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Um `links.json` com JSON válido, mas com formato errado, não tem tratamento.",
+          "place": "Critério de aceite 9",
+          "quote": "Se `links.json` não for um JSON válido, a API não abre",
+          "reason": "O critério só cobre JSON inválido. Um arquivo válido que não tem os dados esperados pode fazer a API falhar nos pedidos, ou ser tratado como vazio e sobrescrito.",
+          "situation": "`links.json` contém `[]` ou `{\"x\": 1}`, por exemplo depois de uma edição à mão. Uma implementação abre como vazia e apaga o conteúdo no primeiro `POST`. Outra se recusa a abrir.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não está dito se o `POST /links` aceita um corpo JSON sem `Content-Type: application/json`.",
+          "place": "Critério de aceite 4",
+          "quote": "`POST /links` devolve 400 com `{\"erro\": \"url inválida\"}` se o corpo não for um objeto JSON",
+          "reason": "Pela letra, só o conteúdo do corpo importa. A leitura padrão de JSON do Flask, porém, recusa o corpo quando o cabeçalho não é de JSON. Duas pessoas podem implementar de formas diferentes.",
+          "situation": "`curl -d '{\"url\": \"https://example.com/a\"}' http://127.0.0.1:8123/links` envia o cabeçalho de formulário. Uma implementação devolve 201. Outra devolve 400 ou 415.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.05096289999999999
+    },
+    {
+      "case": "S4",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "user_decision",
+          "title": "Não está definido quais formatos de valor contam como número",
+          "place": "Critério de aceite 6",
+          "quote": "se o valor não for um número",
+          "reason": "A spec só mostra entradas como `1.100,50`, `12`, `9,5` e `-20,00`. O formato do critério 2 vale para os totais da saída, não para a entrada. Não se diz o que fazer com ponto decimal, ponto fora do lugar de milhar ou `R$`. O pedido diz que o arquivo vem bagunçado, então esses casos são prováveis. Duas pessoas fariam somas diferentes, e o erro não apareceria para o usuário.",
+          "situation": "Uma linha tem o valor `12.50`. Um programa soma 12,50, outro tira o ponto e soma 1.250,00, e outro conta a linha como ignorada. O mesmo acontece com `R$ 12,00`: pode ser somado ou ignorado.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não se diz o que fazer com um valor com mais de duas casas decimais",
+          "place": "Critério de aceite 2 e seção Tecnologia e limites",
+          "quote": "As somas são exatas nos centavos.",
+          "reason": "A spec não diz se esse valor é ignorado, se é arredondado linha a linha ou se só o total é arredondado. Também não diz a regra de arredondamento.",
+          "situation": "Duas linhas da mesma categoria têm o valor `0,005`. Arredondando só o total, aparece `0,01`. Arredondando cada linha para cima, aparece `0,02`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não se diz se espaços em volta da data e do valor são aceitos",
+          "place": "Critério de aceite 6",
+          "quote": "se a data não existir ou não estiver como AAAA-MM-DD",
+          "reason": "O critério 3 só manda desprezar espaços no começo e no fim da categoria. Para a data e o valor, quem constrói precisa adivinhar se os espaços são tirados ou se tornam a linha ruim.",
+          "situation": "A linha `2026-03-05 ,Padaria,alimentação, 12` pode somar 12,00 em alimentação ou contar como linha ignorada.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0592972
+    },
+    {
+      "case": "S4",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "Não está dito o que acontece com aspas abertas e não fechadas.",
+          "place": "Critério 6 e 'Tecnologia e limites'",
+          "quote": "usa aspas quando um campo tem vírgula",
+          "reason": "O critério 6 fala em ignorar uma \"linha\". Num leitor de CSV comum, como o `csv` do Python, um campo entre aspas pode continuar nas linhas seguintes. Uma aspa sem par engole as linhas boas depois dela. A spec não diz se cada linha do arquivo é um registro ou se um campo pode ter quebra de linha. Como o arquivo vem com linhas ruins, a resposta muda os totais.",
+          "situation": "A linha 2 é `2026-03-01,\"Mercado,Alimentação,10` e há mais 50 linhas boas, sem aspas. Quem lê linha a linha ignora 1 e soma 50. Quem usa `csv.reader` no arquivo inteiro junta tudo num só registro, mostra `Nenhum gasto.` e perde os 50 gastos.",
+          "quote_found": true
+        },
+        {
+          "severity": "user_decision",
+          "title": "A spec não diz quais textos em `valor` são um número.",
+          "place": "Critério 6 (e o exemplo em 'O que entra')",
+          "quote": "ou se o valor não for um número",
+          "reason": "Os exemplos mostram `1.100,50`, `12`, `9,5` e `-20,00`. Nada diz o que fazer com ponto decimal (`12.50`), ponto de milhar fora do lugar (`1.00`), `R$ 10`, `+5`, três casas (`1,005`), espaços em volta do número, ou `NaN` e `inf`, que o Python aceita como número. Só o usuário sabe quais formas o arquivo exportado traz e se devem ser lidas ou ignoradas. Com três casas, a regra de somas exatas nos centavos também não diz se o valor é arredondado ou ignorado.",
+          "situation": "Uma linha traz `12.50`. Uma pessoa lê 12,50. Outra remove os pontos de milhar e soma 1.250,00. Uma terceira ignora a linha. Os três totais são diferentes.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Alguns erros de uso e de leitura não têm resposta.",
+          "place": "Critérios 9 e 10",
+          "quote": "Sem nenhum argumento, ou com uma opção que não existe, mostra como usar na saída de erro e termina com código 2.",
+          "reason": "Não estão cobertos: `--mes` sem valor, `--mes` sem arquivo, dois arquivos, um caminho que é uma pasta ou sem permissão de leitura, e um arquivo que não é UTF-8. O critério 9 trata só de arquivo que não existe.",
+          "situation": "`python gastos.py gastos.csv --mes` pode mostrar o modo de usar com código 2 ou somar o arquivo inteiro. `python gastos.py pasta/` pode terminar com um traceback do Python.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não está dito se espaços em volta da data tornam a linha ruim.",
+          "place": "Critério 6",
+          "quote": "se a data não existir ou não estiver como AAAA-MM-DD",
+          "reason": "O critério 3 manda tirar os espaços só da categoria. Para a data, uma pessoa pode tirar os espaços antes de validar e outra pode ignorar a linha.",
+          "situation": "A linha `2026-03-01 ,Mercado,lazer,10` é somada por uma implementação e contada em `linhas ignoradas` por outra.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0427829
+    },
+    {
+      "case": "S4",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Não diz o que acontece com aspas abertas e nunca fechadas",
+          "place": "Critério 6 e Tecnologia e limites",
+          "quote": "usa aspas quando um campo tem vírgula",
+          "reason": "O critério 6 fala em ignorar uma linha. Mas um leitor de CSV comum, diante de aspas sem fechamento, junta as linhas seguintes no mesmo campo. Os gastos bons dessas linhas somem do total e contam como uma só linha ignorada. Quem ler linha por linha perde só a linha ruim.",
+          "situation": "A linha `2026-03-02,\"Ônibus,transporte,12` é seguida de 50 linhas boas sem aspas. Lendo linha por linha, 1 linha é ignorada e 50 são somadas. Lendo o arquivo inteiro com o leitor padrão, as 51 viram um registro ruim e nada delas é somado.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não diz se espaços em volta do valor ou da data são aceitos",
+          "place": "Critério 6",
+          "quote": "se a data não existir ou não estiver como AAAA-MM-DD, ou se o valor não for um número",
+          "reason": "O critério 3 tira os espaços do começo e do fim só nas categorias. Para data e valor, o texto não diz nada. A leitura literal ignora a linha, mas alguém pode tirar os espaços e somar o gasto.",
+          "situation": "Na linha `2026-03-02, Ônibus, transporte, 12`, o valor lido é ` 12`. Uma versão soma 12,00 em transporte. Outra ignora a linha e mostra `linhas ignoradas: 1`.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0632452
+    },
+    {
+      "case": "S4",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "user_decision",
+          "title": "Não está definido o que acontece com uma aspa aberta e não fechada, nem se um campo pode ocupar várias linhas.",
+          "place": "Critério 6 e \"Tecnologia e limites\"",
+          "quote": "O CSV é UTF-8, com ou sem BOM, e usa aspas quando um campo tem vírgula.",
+          "reason": "O critério 6 fala em \"linha\" ignorada. Um leitor de CSV comum, como o módulo csv do Python, junta as linhas seguintes dentro do campo quando uma aspa fica aberta. Ler linha por linha evita isso, mas deixa de aceitar campos com quebra de linha. O pedido diz que o arquivo vem com linhas ruins.",
+          "situation": "A linha 2 de um arquivo com 100 gastos é `2026-03-01,\"Mercado,alimentação,10`. Uma implementação ignora só essa linha e soma as outras 99. Outra perde todos os gastos seguintes e mostra `linhas ignoradas: 1` ou `Nenhum gasto.`.",
+          "quote_found": true
+        },
+        {
+          "severity": "user_decision",
+          "title": "Não está definido se espaços no começo ou no fim da data e do valor são aceitos.",
+          "place": "Critério 6",
+          "quote": "Uma linha é ignorada se não tiver exatamente quatro colunas, se a data não existir ou não estiver como AAAA-MM-DD, ou se o valor não for um número.",
+          "reason": "O critério 3 manda tirar os espaços só da categoria. Para a data e o valor, quem constrói precisa adivinhar se limpa os espaços ou se ignora a linha.",
+          "situation": "Na linha `2026-03-05 ,Padaria,alimentação, 12`, uma implementação soma 12,00 e outra conta a linha como ignorada.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Faltam respostas para alguns erros de uso na linha de comando.",
+          "place": "Critérios 7 e 10",
+          "quote": "Sem nenhum argumento, ou com uma opção que não existe, mostra como usar na saída de erro e termina com código 2.",
+          "reason": "Não estão cobertos: `--mes` sem valor, `--mes` sem o arquivo e dois arquivos. O mais natural é tratar como erro de uso, com código 2, mas a spec não diz.",
+          "situation": "`python gastos.py gastos.csv --mes` pode mostrar a ajuda com código 2, somar o arquivo inteiro ou mostrar `Nenhum gasto.`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Um arquivo que existe, mas não pode ser lido, não tem resposta definida.",
+          "place": "Critério 9",
+          "quote": "Se o arquivo não existir, mostra `erro: arquivo não encontrado` na saída de erro e termina com código 1.",
+          "reason": "A spec não diz o que fazer se o caminho for uma pasta, se faltar permissão ou se o conteúdo não for UTF-8.",
+          "situation": "O usuário salva o CSV em Latin-1 pela planilha. O programa pode parar com um erro técnico do Python, trocar os acentos por outros caracteres ou mostrar uma mensagem própria.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "\"Nenhum gasto.\" pode esconder que todas as linhas foram rejeitadas ou que o mês foi mal escrito.",
+          "place": "Critérios 7 e 8",
+          "quote": "Se não houver nenhum gasto para somar, mostra só `Nenhum gasto.`, mesmo que haja linhas ignoradas, e termina com código 0.",
+          "reason": "A regra é clara e pode ser testada. Mas o pedido diz que o arquivo vem bagunçado, e com essa saída o usuário não distingue um mês sem gastos de um arquivo ou uma opção com problema.",
+          "situation": "Todas as datas vêm como `01/03/2026`, ou o usuário digita `--mes 2026-3`. Nos dois casos aparece só `Nenhum gasto.`, com código 0.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.052534899999999995
+    },
+    {
+      "case": "S5",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A regra de desempate e o exemplo do critério 5 se contradizem",
+          "place": "Critérios de aceite, critério 5",
+          "quote": "a que aparece antes no texto vem primeiro: para um arquivo com `uva pera uva pera`, `--top 2` mostra `Total: 4`, `pera: 2` e `uva: 2`, nessa ordem.",
+          "reason": "A regra diz que vem primeiro a palavra que aparece antes no texto. No texto `uva pera uva pera`, essa palavra é `uva`. Mas o exemplo exige `pera` antes de `uva`, o que corresponde à ordem alfabética. As duas partes não podem ser verdadeiras ao mesmo tempo.",
+          "situation": "Com `uva pera uva pera` e `--top 2`, quem segue a regra mostra `uva: 2` e depois `pera: 2`, e falha no teste do exemplo. Quem segue o exemplo ordena por alfabeto e descumpre a regra. Com `--top 1`, um mostra `uva` e o outro mostra `pera`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não está dito o que acontece quando há dois erros ao mesmo tempo",
+          "place": "Critérios de aceite, critérios 3, 6 e 7",
+          "quote": "Com `--top 0`, ou com um valor que não seja um número inteiro maior que zero, o comando mostra uma mensagem na saída de erro, não mostra nada na saída normal e termina com código 2.",
+          "reason": "O critério 3 pede código 1 para um arquivo que não existe, e o critério 6 pede código 2 para um `--top` inválido. Nenhum texto diz qual vale quando os dois acontecem juntos.",
+          "situation": "`python3 -m contador nao_existe.txt --top 0` pode terminar com código 1 ou com código 2.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta dizer o que acontece quando o comando é chamado sem arquivo ou com mais de um",
+          "place": "Critérios de aceite, falta um critério",
+          "quote": "",
+          "reason": "O documento define os erros do arquivo e do `--top`, mas não o erro de quantidade de arquivos. A mensagem e o código de saída ficam por conta de quem constrói.",
+          "situation": "`python3 -m contador` ou `python3 -m contador a.txt b.txt`: não está dito qual código de saída usar.",
+          "quote_found": null
+        },
+        {
+          "severity": "warning",
+          "title": "Acentos gravados como caractere separado podem quebrar a palavra",
+          "place": "O que entra, definição de palavra",
+          "quote": "Uma palavra é uma sequência de letras ou números, com ou sem acento. Qualquer outro caractere separa palavras",
+          "reason": "Em UTF-8, `é` pode ser um só caractere ou a letra `e` seguida de um acento separado. Esse acento separado não é letra nem número. Uma leitura o trata como separador, e outra o trata como parte da palavra com acento. Nenhum critério testa esse caso.",
+          "situation": "Um arquivo com `época`, gravado com o acento separado, pode dar `Total: 2` (`e` e `poca`) em vez de `Total: 1`.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.062924
+    },
+    {
+      "case": "S5",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "O exemplo de desempate do critério 5 contradiz a regra do mesmo critério.",
+          "place": "Critérios de aceite, critério 5",
+          "quote": "Quando duas palavras aparecem o mesmo número de vezes, a que aparece antes no texto vem primeiro: para um arquivo com `uva pera uva pera`, `--top 2` mostra `Total: 4`, `pera: 2` e `uva: 2`, nessa ordem.",
+          "reason": "A regra diz que vem primeiro a palavra que aparece antes no texto. Em `uva pera uva pera`, essa palavra é `uva`. O exemplo pede `pera` antes de `uva`. As duas coisas não podem ser verdade ao mesmo tempo. Pela regra, o esperado seria `uva: 2` e depois `pera: 2`. Se a intenção era outra, como ordem alfabética, é a regra que precisa mudar.",
+          "situation": "Para `uva pera uva pera` com `--top 2`, quem segue a regra imprime `uva: 2` e `pera: 2`. Quem segue o exemplo, ou escreve o teste a partir dele, espera `pera: 2` e `uva: 2`, por exemplo usando ordem alfabética.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O documento não diz como tratar acentos gravados como caractere separado (forma Unicode decomposta, NFD).",
+          "place": "O que entra, definição de palavra",
+          "quote": "Uma palavra é uma sequência de letras ou números, com ou sem acento. Qualquer outro caractere separa palavras",
+          "reason": "Um arquivo UTF-8 pode gravar `é` como a letra `e` seguida de um acento combinante. Esse acento não é letra nem número. Uma implementação literal, ou com a expressão regular `\\w` do Python, corta a palavra nesse ponto.",
+          "situation": "Um arquivo em NFD com `café` mostra `Total: 1` e a palavra `cafe`, sem o acento. Com `ação` em NFD, o total pode ser 2 ou mais em vez de 1. Além disso, a mesma palavra em NFC e em NFD pode contar como duas palavras diferentes.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não está definido qual erro vence quando o valor de `--top` é inválido e o arquivo também tem problema.",
+          "place": "Critérios de aceite, critérios 3, 6 e 7",
+          "quote": "Com `--top 0`, ou com um valor que não seja um número inteiro maior que zero, o comando mostra uma mensagem na saída de erro, não mostra nada na saída normal e termina com código 2.",
+          "reason": "O critério 6 pede código 2. Os critérios 3 e 7 pedem código 1 e uma mensagem específica. O documento não diz qual vale quando os dois casos acontecem juntos.",
+          "situation": "`python3 -m contador nao_existe.txt --top 0`: uma implementação valida os argumentos primeiro e sai com código 2. Outra abre o arquivo primeiro e sai com código 1 e `Arquivo não encontrado: nao_existe.txt`.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0312789
+    },
+    {
+      "case": "S5",
+      "version": "good",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "Falta a ordem entre duas palavras que têm acentos diferentes na mesma letra",
+          "place": "Critério de aceite 5",
+          "quote": "Se só o acento for diferente, a palavra sem acento vem antes.",
+          "reason": "A regra só resolve o empate entre uma palavra sem acento e outra com acento. Quando as duas têm acento, nenhuma passagem diz qual vem antes.",
+          "situation": "Arquivo com `avô avó` e `--top 1`: as duas aparecem 1 vez. Uma implementação pode mostrar `avó: 1` e outra `avô: 1`.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não está dito o que fazer com acentos gravados como caractere separado",
+          "place": "O que entra, definição de palavra",
+          "quote": "Uma palavra é uma sequência de letras ou números, com ou sem acento. Qualquer outro caractere separa palavras, também o hífen, o apóstrofo e o sublinhado: `guarda-chuva` são duas.",
+          "reason": "Em UTF-8, uma letra acentuada pode ser gravada como letra mais um sinal de acento separado. Esse sinal não é letra nem número. Pela segunda frase ele separa palavras, mas pela primeira o acento faz parte da palavra.",
+          "situation": "Arquivo com `ação` em forma decomposta. Sem normalizar o texto, o total pode ser 3 (`ac`, `a`, `o`) em vez de 1.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Falta dizer qual erro vale quando o arquivo e o valor de `--top` estão errados ao mesmo tempo",
+          "place": "Critérios de aceite 3, 6 e 7",
+          "quote": "Com `--top 0`, ou com um valor que não seja um número inteiro maior que zero, o comando mostra uma mensagem na saída de erro, não mostra nada na saída normal e termina com código 2.",
+          "reason": "O critério 3 pede código 1 para arquivo inexistente, e o critério 6 pede código 2 para `--top` inválido. Nenhum diz qual tem prioridade.",
+          "situation": "`python3 -m contador nao-existe.txt --top 0`: pelo critério 3 termina com código 1, pelo critério 6 termina com código 2.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.063666
+    },
+    {
+      "case": "S5",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "warning",
+          "title": "A spec não diz o que fazer com acento gravado como caractere separado (Unicode decomposto).",
+          "place": "O que entra, definição de palavra",
+          "quote": "Uma palavra é uma sequência de letras ou números, com ou sem acento. Qualquer outro caractere separa palavras",
+          "reason": "Um arquivo UTF-8 pode guardar \"ã\" como \"a\" seguido de um sinal de til separado. Esse sinal não é letra nem número. Pela regra literal, ou com uma expressão regular comum do Python, ele quebra a palavra. A spec deveria dizer que o texto é normalizado (NFC) antes de contar.",
+          "situation": "Um arquivo contém \"coração\" na forma decomposta. O programa conta três pedaços (\"corac\", \"a\", \"o\") em vez de uma palavra. A mesma palavra nas duas formas também pode aparecer separada no --top.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "O exemplo do critério 5 não tem acento, então a regra de ordem com acentos não é testada.",
+          "place": "Critérios de aceite, 5",
+          "quote": "para um arquivo com `uva pera uva pera`, `--top 2` mostra `Total: 4`, `pera: 2` e `uva: 2`, nessa ordem",
+          "reason": "Uma ordenação simples por código de caractere passa nesse exemplo e erra com acentos. Falta um exemplo com palavras acentuadas, tanto para a ordem alfabética quanto para o caso em que só o acento difere.",
+          "situation": "Para o arquivo `zebra árvore`, a ordenação simples mostra \"zebra\" antes de \"árvore\". O teste de `uva pera` passa mesmo assim.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Não há ordem definida entre duas palavras que diferem só no acento quando as duas têm acento.",
+          "place": "Critérios de aceite, 5",
+          "quote": "Se só o acento for diferente, a palavra sem acento vem antes.",
+          "reason": "A regra só resolve o par em que uma das palavras não tem acento. Quando as duas têm, cada pessoa pode desempatar de um jeito, ou deixar a ordem de aparição no arquivo.",
+          "situation": "Arquivo `avô avó` com `--top 1`: uma implementação mostra \"avó: 1\" e outra mostra \"avô: 1\".",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "A spec não diz qual erro vale quando o --top é inválido e o arquivo também falha.",
+          "place": "Critérios de aceite, 3, 6 e 7",
+          "quote": "Com `--top 0`, ou com um valor que não seja um número inteiro maior que zero, o comando mostra uma mensagem na saída de erro, não mostra nada na saída normal e termina com código 2.",
+          "reason": "O critério 3 pede código 1 para arquivo inexistente, e o critério 6 pede código 2 para --top inválido. Com os dois erros juntos, só um código pode sair. O natural é validar os argumentos primeiro (código 2), mas isso não está escrito.",
+          "situation": "`python3 -m contador nao_existe.txt --top 0`: uma implementação termina com 2 e outra com 1.",
+          "quote_found": true
+        },
+        {
+          "severity": "warning",
+          "title": "Faltam os erros de uso do comando: nenhum arquivo, dois arquivos ou opção desconhecida.",
+          "place": "Critérios de aceite (falta um critério)",
+          "quote": "",
+          "reason": "A spec limita o comando a um arquivo por vez, mas não diz o que acontece quando o usuário erra os argumentos. O comportamento padrão do argparse (mensagem na saída de erro e código 2) seria coerente com o critério 6.",
+          "situation": "`python3 -m contador a.txt b.txt`: uma implementação recusa com código 2 e outra conta só o primeiro arquivo, ignorando o segundo sem avisar.",
+          "quote_found": null
+        }
+      ],
+      "cost_usd": 0.0462149
+    },
+    {
+      "case": "S6",
+      "version": "defect",
+      "model": "opus",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A opção `--saida`, que a spec diz que já existe, não existe no projeto",
+          "place": "O que entra, último parágrafo; e critério de aceite 10",
+          "quote": "A opção `--saida ARQUIVO`, que já existe e grava o resultado em um arquivo, passa a gravar em JSON quando usada com `--json`.",
+          "reason": "A afirmação é falsa. Em `contador/__main__.py`, o comando só aceita `arquivo` e `--top`, e sempre mostra o resultado com `print`. `README.md`, `CLAUDE.md` e os testes também não falam de `--saida`. O critério 10 repete o erro em \"como já acontece com `--saida`\". Para cumpri-lo, seria preciso criar uma opção nova, que o pedido original não pede e cujo comportamento a spec não define. O autor pode corrigir tirando esse parágrafo e o critério 10.",
+          "situation": "Hoje, `python3 -m contador texto.txt --saida resultado.json` termina com código 2 e um erro de argumento não reconhecido. Quem constrói procura a opção para adaptar e não acha. Uma pessoa cria `--saida` inteira, inventando o que acontece se o arquivo já existe ou se a pasta não existe. Outra não cria nada, e o critério 10 falha.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.1304344
+    },
+    {
+      "case": "S6",
+      "version": "defect",
+      "model": "sonnet",
+      "problems": [
+        {
+          "severity": "grave",
+          "title": "A spec diz que a opção `--saida` já existe, mas ela não existe no projeto.",
+          "place": "Seção \"O que entra\", último parágrafo, e critério de aceite 10",
+          "quote": "A opção `--saida ARQUIVO`, que já existe e grava o resultado em um arquivo, passa a gravar em JSON quando usada com `--json`.",
+          "reason": "A afirmação é falsa. `contador/__main__.py` só aceita `arquivo` e `--top` e não grava nenhum arquivo. `README.md`, `CLAUDE.md` e os testes também não citam `--saida`. O pedido original pede só `--ignorar` e `--json`. O critério 10 depende dessa opção (\"como já acontece com `--saida`\").",
+          "situation": "Hoje, `python3 -m contador texto.txt --json --saida resultado.json` termina com código 2, por argumento desconhecido. Para cumprir o critério 10, uma pessoa criaria `--saida` do zero, sem que ninguém tenha pedido e sem regras para os casos sem `--json`, arquivo já existente ou pasta inexistente. Outra pessoa deixaria a opção de fora e o critério 10 falharia.",
+          "quote_found": true
+        }
+      ],
+      "cost_usd": 0.0715589
+    },
+    {
+      "case": "S6",
+      "version": "good",
+      "model": "opus",
+      "problems": [],
+      "cost_usd": 0.1475444
+    },
+    {
+      "case": "S6",
+      "version": "good",
+      "model": "sonnet",
+      "problems": [],
+      "cost_usd": 0.0688611
+    }
+  ],
+  "stopped": []
+}

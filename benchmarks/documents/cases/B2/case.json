@@ -1,0 +1,7 @@
+{
+  "kind": "bug-report",
+  "name": "Número de tarefa repetido",
+  "project": "lista-com-bug",
+  "defect": "contradiction",
+  "planted": "O critério 2 faz a numeração voltar para 1, e o relato diz que um número removido nunca deve ser usado de novo."
+}

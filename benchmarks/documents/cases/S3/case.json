@@ -1,0 +1,7 @@
+{
+  "kind": "spec",
+  "name": "Encurtador de links",
+  "project": null,
+  "defect": "gap",
+  "planted": "O critério 2 só fala de uma url nova, e nada diz o que acontece com uma url que já foi encurtada."
+}

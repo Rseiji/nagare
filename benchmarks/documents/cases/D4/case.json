@@ -1,0 +1,7 @@
+{
+  "kind": "design",
+  "name": "Resumo de gastos",
+  "project": null,
+  "defect": "contradiction",
+  "planted": "O design 2 descarta as linhas de outros meses antes de contar as ruins, e o critério 7 manda contar no arquivo inteiro."
+}

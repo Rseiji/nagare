@@ -1,0 +1,7 @@
+{
+  "kind": "design",
+  "name": "Encurtador de links",
+  "project": null,
+  "defect": "contradiction",
+  "planted": "No design 1, o resumo diz que cada acesso é gravado antes da resposta, e a parte dos dados diz que os acessos só são gravados a cada 50. Isso também quebra o critério 8."
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "bug-report",
+  "name": "Linhas ignoradas com --mes",
+  "project": "gastos-com-bug",
+  "defect": "false claim",
+  "planted": "O relato diz que `--mes` já aceita um intervalo de meses, e ele não aceita."
+}

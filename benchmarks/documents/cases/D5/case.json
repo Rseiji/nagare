@@ -1,0 +1,7 @@
+{
+  "kind": "design",
+  "name": "Ignorar palavras e JSON",
+  "project": "contador-antes",
+  "defect": "false claim",
+  "planted": "O design 1 diz que `contar` já aceita hoje as palavras ignoradas e não muda. Ela só recebe o texto."
+}

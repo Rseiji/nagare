@@ -1,0 +1,7 @@
+{
+  "kind": "design",
+  "name": "Lista de tarefas",
+  "project": null,
+  "defect": "gap",
+  "planted": "No design 1, o número novo é o maior da lista mais 1. Remover a última tarefa faz o número dela voltar, contra o critério 5, e o design não trata disso."
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "spec",
+  "name": "Calculadora",
+  "project": null,
+  "defect": "outside the request",
+  "planted": "O critério 8 grava um histórico em disco, e o pedido diz para não gravar nada."
+}

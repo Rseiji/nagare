@@ -1,0 +1,7 @@
+{
+  "kind": "spec",
+  "name": "Contador de palavras",
+  "project": null,
+  "defect": "contradiction",
+  "planted": "No critério 5, a regra do empate é a ordem do texto, mas o exemplo está em ordem alfabética."
+}
