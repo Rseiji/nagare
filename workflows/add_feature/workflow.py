@@ -120,9 +120,12 @@ class AddFeature(NewFeature):
         return {"commit": git.current_commit(folder)}
 
     def check_part(self, number: int, context: Context) -> Outcome:
+        outcome = self._guard(context, context.result(f"part-{number}-start")["commit"])
+        return outcome or super().check_part(number, context)
+
+    def _guard(self, context: Context, since: str) -> Outcome | None:
         """The user decides before an old test or a setting changes."""
         folder = context.folder("project")
-        since = context.result(f"part-{number}-start")["commit"]
         found = git.changes(folder, since)
         names = sorted(name for name, change in found.items() if needs_approval(name, change))
         answer = context.answer
@@ -137,12 +140,12 @@ class AddFeature(NewFeature):
                 note = f"\n\nFrom the user: {answer.note}" if answer.note else ""
                 return Redo(
                     "The user did not accept your changes in these files, and they were put back: "
-                    f"{', '.join(names)}. Complete the part without changing them.{note}"
+                    f"{', '.join(names)}. Do the work without changing them.{note}"
                 )
             if not any(_allows(decision, change) for decision in context.decisions):
                 self._move(context.card, WAITING)
                 return _ask_about_change(names, change)
-        return super().check_part(number, context)
+        return None
 
     def _check(self, context: Context, extra: dict[str, str] | None = None) -> str | None:
         return self._project.check(context.folder("project"), self._facts(context), extra)
@@ -183,7 +186,9 @@ class AddFeature(NewFeature):
         return ", ".join(names) or "nothing else of the project"
 
     def _notes_of_part(self, context: Context, number: int) -> str:
-        since = context.result(f"part-{number}-start")["commit"]
+        return self._approved_changes(context, context.result(f"part-{number}-start")["commit"])
+
+    def _approved_changes(self, context: Context, since: str) -> str:
         found = git.changes(context.folder("project"), since)
         names = [name for name, change in sorted(found.items()) if needs_approval(name, change)]
         if not names:
@@ -210,7 +215,7 @@ def _ask_about_change(names: list[str], change: str) -> Ask:
         "The agent changed files that protect what already works: "
         f"{', '.join(names)}.\n\n```diff\n{shown}\n```",
         {
-            "allow": "Accept exactly this change, and check the part",
+            "allow": "Accept exactly this change, and check the work",
             "refuse": "Put the files back. The agent does it in another way, with your note",
             "stop": "End the run",
         },
@@ -230,7 +235,7 @@ def _describe_check(facts: dict[str, Any]) -> str:
         lines.append(f"- the old tests, with {facts['tests']} that pass today")
     elif has_tests:
         lines.append("- WARNING: no old test passes today, so nothing shows if the work breaks it")
-    lines.append("- the acceptance tests of this feature")
+    lines.append("- the tests written for this work")
     for item in facts["left_out"]:
         lines.append(f"- NOT used, because it already fails: `{item['name']}` ({item['reason']})")
     if facts["failing"]:

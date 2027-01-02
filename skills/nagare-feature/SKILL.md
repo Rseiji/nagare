@@ -1,9 +1,9 @@
 ---
 name: nagare-feature
-description: Starts and follows the Nagare workflows that build a feature from a Linear card, in a new repository or in a Python project that already exists. Use when the user asks to build a feature with Nagare, or to continue, check or answer a Nagare run.
+description: Starts and follows the Nagare workflows, which build a feature or fix a bug from a Linear card, in a new repository or in a Python project that already exists. Use when the user asks to build a feature or to fix a bug with Nagare, or to continue, check or answer a Nagare run.
 ---
 
-# A feature with Nagare
+# A feature or a fix with Nagare
 
 You are the voice of the script. It decides the order, opens the agents and writes to GitHub and Linear. You interview the user, run its commands and tell the user what happened.
 
@@ -34,13 +34,14 @@ Write the spec and the notes in files of a temporary folder, never inside a repo
 | :- | :- | :- |
 | `new-feature` | The project does not exist yet | The name of the new private repository. Suggest one |
 | `add-feature` | The project is already on GitHub, in Python | Its name, or `owner/name` if it is not in the user's own account |
+| `bugfix` | Something in that project gives a wrong result | The same as in `add-feature` |
 
 If the request does not make it clear, ask. Never choose a repository that the user did not name.
 
 ## Start
 
 1. Ask for the Linear card. If there is none, offer to create one and wait for a yes.
-2. Use the `nagare-spec` skill to interview the user and write the spec.
+2. Use the `nagare-spec` skill to interview the user and write the spec. For a bug, use `nagare-bug-report` instead: its report takes the place of the spec.
 3. Settle the workflow and the repository with the user.
 4. Show the spec in the chat and adjust it until the user is satisfied. Then run `start`. If it refuses the format, fix the spec and show what changed.
 
@@ -57,7 +58,7 @@ Repeat until the run is done, stopped or waiting:
 
 What to do with each status:
 
-- **waiting:** show the whole question and its options in the chat, translated if needed, without leaving out weak points. Say which one is recommended, if there is one, and wait for the user. Then run `answer` and continue. For a pull request, show the link. The user merges it on GitHub, never you, and the script checks that it happened. If the work has to go beyond the spec, explain in plain words what each answer does. If an old test or a setting changed, show the difference and say what stops being protected.
+- **waiting:** show the whole question and its options in the chat, translated if needed, without leaving out weak points. Say which one is recommended, if there is one, and wait for the user. Then run `answer` and continue. For a pull request, show the link. The user merges it on GitHub, never you, and the script checks that it happened. If the work has to go beyond the spec, explain in plain words what each answer does. If an old test or a setting changed, show the difference and say what stops being protected. If a bug was reproduced, show the test and its error, and say in plain words what the test does.
 - **paused:** the subscription has no usage left. Tell the user and wait for them to ask to continue.
 - **error:** show the message. `next` tries the step again, if the user agrees.
 - **interrupted:** `next` does the step again from the start.
