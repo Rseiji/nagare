@@ -42,16 +42,14 @@ nagare/
 │   ├── fakes.py              fake GitHub and Linear, also for the tests
 │   └── <project>/            its spec, its exam and a right solution
 ├── config/                   example of the hooks generated for each agent tool
-├── diagrams/
-│   └── excalidraw.py         draws boxes and arrows, as an image and for Excalidraw
 ├── docs/
 │   └── research/             software factory research
 ├── hooks/
 │   ├── template.json         starting point for a new integration
 │   └── integrations/         one manifest per service, such as linear.json
 ├── scripts/
-│   └── nagare.py             the only command: install, update, login, start, next, run, answer, status, diagram and benchmark
-├── skills/                   how the chat and the agents do each step
+│   └── nagare.py             the only command: install, update, login, start, next, run, answer, status and benchmark
+├── skills/                   how the chat and the agents do each step. A tool that only one skill uses is in its folder
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
     ├── engine/               steps, limits, saved state, agent, sandbox, git, GitHub, MCP and Linear
@@ -118,7 +116,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Each workflow has its own folder in `workflows/`, with a README that draws its flow. Update the README when you change its steps.
 - In `add_feature`, an old test or a setting only changes after the user sees the difference and accepts it. The approval is for that exact change.
 - `add_feature` inherits from `NewFeature`. Change a shared step there, and keep here only what is different.
-- There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script.
+- There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script. The exception is a tool that serves only one skill, such as `draw.py` in `skills/nagare-diagram/`: it stays in the folder of the skill, and uses only the Python standard library.
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
 - A diagram only appears when the user asks. The chat says what is in it, and the code decides the places.
 - There is one adapter per agent tool, in Python, in `adapters/`.
@@ -137,6 +135,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - A diagram shows what the chat understood. It can be different from the code, and it does not change when the code does.
 - After the user edits the Excalidraw file, the image stays as it was. They have to export a new one there.
 - The image is an SVG, because Python alone cannot draw text in a PNG. Some programs do not show it.
+- The diagrams run with the Python of the machine where the chat is. On Windows, it may not be installed.
 - The size of the text in a diagram is an estimate, so a box can be wider than its text.
 - The weak points of `add-feature` are in `workflows/add_feature/README.md`. The benchmark does not cover it yet.
 - The weak points of the benchmark are in `benchmarks/README.md`.

@@ -12,7 +12,7 @@ Show one idea in a drawing that someone understands in less than a minute. You s
 1. Settle the question that the diagram answers, such as "what happens after I approve the spec?". If the request could mean two different drawings, ask.
 2. Look at the source before you draw: the code, the spec, the design or the run. Draw only what you saw there. If something is a guess, leave it out or say so.
 3. Write the description in a file with a clear name, such as `login-flow.json`. Use a temporary folder, or the folder that the user named.
-4. Run `{{nagare}} diagram <file>`. If the command starts with `wsl.exe`, write the path the way WSL sees it, such as `/mnt/c/Users/...`. It creates an image, `.svg`, and an editable file, `.excalidraw`, with the same name.
+4. Run `python3 <folder>/draw.py <file>`, where `<folder>` is the one of this skill. If there is no `python3`, try `python` or `py`. It creates an image, `.svg`, and an editable file, `.excalidraw`, with the same name.
 5. Show the image. If you have a tool that sends or shows a file to the user, use it. If not, give the path of the image as a link.
 6. In one or two sentences, say what to look at, and where the editable file is. It opens in excalidraw.com, with "Open".
 

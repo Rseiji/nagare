@@ -88,7 +88,7 @@ def install(source: Path, folder: Path, command: str, program: bool = True) -> R
 def _skills(source: Path, command: str) -> dict[str, bytes]:
     found = {}
     for path in sorted((source / "skills").rglob("*")):
-        if path.is_file():
+        if path.is_file() and path.parent.name != "__pycache__":
             content = path.read_bytes()
             if path.name == "SKILL.md":
                 content = content.replace(COMMAND_MARK.encode(), command.encode())
@@ -98,7 +98,7 @@ def _skills(source: Path, command: str) -> dict[str, bytes]:
 
 def _program(source: Path) -> dict[str, bytes]:
     paths = [source / "scripts" / "nagare.py"]
-    for name in ("adapters", "diagrams", "workflows"):
+    for name in ("adapters", "workflows"):
         paths += sorted((source / name).rglob("*.py"))
     return {f"{PROGRAM}/{path.relative_to(source).as_posix()}": path.read_bytes() for path in paths}
 

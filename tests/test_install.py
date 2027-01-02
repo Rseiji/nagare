@@ -20,7 +20,7 @@ ROOT = Path(__file__).parent.parent
 def source(tmp_path):
     """A copy of the repository, so a test can change or delete it."""
     copy = tmp_path / "source"
-    for name in ("adapters", "diagrams", "scripts", "skills", "workflows"):
+    for name in ("adapters", "scripts", "skills", "workflows"):
         shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("__pycache__"))
     return copy
 
@@ -65,7 +65,8 @@ def test_it_works_without_the_repository(source, folder):
         assert done.returncode == 0, done.stderr
     assert "rse-1-1: done" in done.stdout
     (home / "x.json").write_text('{"title": "T", "boxes": [{"id": "a", "text": "A"}]}')
-    assert "x.svg" in run(nagare, "diagram", "x.json", home=home).stdout
+    draw = folder / "skills" / "nagare-diagram" / "draw.py"
+    assert "x.svg" in run(draw, "x.json", home=home).stdout
     code = "import sys; sys.path.insert(0, sys.argv[1]); "
     code += "from workflows.new_feature import workflow as n; "
     code += "[print(len(n.skill(name))) for name in sys.argv[2:]]"
@@ -172,7 +173,9 @@ def test_another_chat_can_use_the_program_of_this_machine(source, folder):
     install(source, folder, "wsl.exe -- the-command", program=False)
     found = files(folder)
     assert b"wsl.exe -- the-command next" in found["skills/nagare-feature/SKILL.md"]
-    assert not [name for name in found if name.endswith(".py")]
+    # The tools of the skills go too, but not the program.
+    assert not [name for name in found if name.startswith("nagare/") and name.endswith(".py")]
+    assert "skills/nagare-diagram/draw.py" in found
 
 
 # The command, with install and update.

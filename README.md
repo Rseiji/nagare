@@ -88,7 +88,7 @@ nagare run
 
 **Draw something**
 
-`nagare diagram <file>` turns a short description of boxes and arrows into an image and a file that you can edit in [excalidraw.com](https://excalidraw.com). In the chat, just ask, such as "draw how the login works": the chat writes the description, runs the command and shows the image. Nothing is sent to Excalidraw.
+In the chat, ask for a drawing, such as "draw how the login works". You get an image and a file that you can edit in [excalidraw.com](https://excalidraw.com). Nothing is sent to Excalidraw.
 
 **Measure Nagare**
 
@@ -103,7 +103,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-design`](skills/nagare-design/SKILL.md): how an agent proposes two designs. Adapted from pstack, under the MIT License.
 - [`skills/nagare-base`](skills/nagare-base/SKILL.md) and [`skills/nagare-split`](skills/nagare-split/SKILL.md): how agents set up the project and split the feature. The second is adapted from pstack.
 - [`skills/nagare-acceptance`](skills/nagare-acceptance/SKILL.md) and [`skills/nagare-implement`](skills/nagare-implement/SKILL.md): how one agent writes the tests of a part, and another builds it. The second is adapted from pstack.
-- [`skills/nagare-diagram`](skills/nagare-diagram/SKILL.md): how the chat draws a diagram when you ask.
+- [`skills/nagare-diagram`](skills/nagare-diagram/SKILL.md): how the chat draws a diagram when you ask, with the program that draws it.
 - [`skills/nagare-existing`](skills/nagare-existing/SKILL.md): what every agent also receives when the project already exists.
 - [`skills/nagare-update`](skills/nagare-update/SKILL.md): how the chat updates Nagare when you ask.
 

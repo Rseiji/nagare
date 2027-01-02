@@ -2,14 +2,15 @@
 
 import json
 import random
+import subprocess
+import sys
 from itertools import combinations, pairwise
 from pathlib import Path
 from xml.etree import ElementTree
 
+import draw
 import pytest
-
-from diagrams import excalidraw
-from diagrams.excalidraw import DiagramError, read, save, svg
+from draw import DiagramError, read, save, svg
 
 SKILL = Path(__file__).parent.parent / "skills" / "nagare-diagram" / "SKILL.md"
 EXAMPLE = SKILL.read_text(encoding="utf-8").split("```json\n")[1].split("```")[0]
@@ -42,10 +43,10 @@ def goes_through(start, end, box):
 @pytest.mark.parametrize("seed", range(40))
 def test_nothing_covers_anything(seed):
     chance = random.Random(seed)
-    names = [f"b{i}" for i in range(chance.randint(1, excalidraw.MAX_BOXES))]
+    names = [f"b{i}" for i in range(chance.randint(1, draw.MAX_BOXES))]
     boxes = [{"id": name, "text": "word " * chance.randint(1, 15)} for name in names]
     pairs = [(a, b) for a in names for b in names if a != b]
-    chosen = chance.sample(pairs, min(len(pairs), chance.randint(0, excalidraw.MAX_ARROWS)))
+    chosen = chance.sample(pairs, min(len(pairs), chance.randint(0, draw.MAX_ARROWS)))
     arrows = [{"from": a, "to": b, "text": chance.choice(["", "if it works"])} for a, b in chosen]
     diagram = read(describe(boxes, arrows))
     labels = [arrow.place for arrow in diagram.arrows if arrow.place]
@@ -86,7 +87,7 @@ def test_the_text_reaches_both_files(tmp_path):
 
 
 def test_the_links_of_the_editable_file_exist():
-    data = json.loads(excalidraw.excalidraw(read(EXAMPLE)))
+    data = json.loads(draw.excalidraw(read(EXAMPLE)))
     elements = {element["id"]: element for element in data["elements"]}
     assert len(elements) == len(data["elements"])
     for element in data["elements"]:
@@ -141,3 +142,13 @@ def test_a_bad_description_says_what_is_wrong(text, message):
 def test_a_missing_file_is_reported(tmp_path):
     with pytest.raises(DiagramError, match="cannot be read"):
         save(tmp_path / "nothing.json")
+
+
+def test_the_command_reports_a_mistake_in_one_line(tmp_path):
+    script = SKILL.with_name("draw.py")
+    done = subprocess.run(
+        [sys.executable, script, tmp_path / "nothing.json"], capture_output=True, text=True
+    )
+    assert done.returncode == 1
+    assert done.stderr.startswith("Error:")
+    assert "Traceback" not in done.stderr

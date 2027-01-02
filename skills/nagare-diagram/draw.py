@@ -1,10 +1,14 @@
 """Draws a diagram from a short description: an image, and a file for excalidraw.com.
 
+Use: python3 draw.py <file.json> [--replace]
+
 The description says what the boxes are and which arrows connect them. The code decides the
 places, so boxes never cover each other and no arrow goes behind a box.
 """
 
+import argparse
 import json
+import sys
 import unicodedata
 from dataclasses import dataclass, field
 from html import escape
@@ -542,3 +546,24 @@ def save(description: Path, replace: bool = False) -> list[Path]:
     for path, text in files.items():
         path.write_bytes(text.encode())
     return list(files)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Draw a diagram, as an image and for Excalidraw.")
+    parser.add_argument("description", type=Path, help="JSON file with the boxes and the arrows")
+    parser.add_argument(
+        "--replace", action="store_true", help="lose the files of an earlier diagram, even edited"
+    )
+    options = parser.parse_args()
+    try:
+        image, editable = save(options.description, options.replace)
+    except DiagramError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    print(f"Image: {image.resolve()}")
+    print(f"To edit in excalidraw.com: {editable.resolve()}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
