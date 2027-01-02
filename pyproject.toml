@@ -1,0 +1,27 @@
+[project]
+name = "nagare"
+version = "0.0.0"
+description = "A personal software factory"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.9"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF"]
+ignore = ["PTH105", "PTH123"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/nagare.py" = ["E402"]

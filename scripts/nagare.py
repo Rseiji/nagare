@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""The Nagare command. Run it with --help to see what it does."""
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from workflows import example
+from workflows.engine import flow, state
+from workflows.engine.agent import Agent
+from workflows.engine.flow import FlowError, Workflow
+from workflows.engine.state import Run, StateError
+
+WORKFLOWS: dict[str, tuple[Workflow, Agent]] = {
+    "example": (example.WORKFLOW, example.AGENT),
+}
+
+
+def main(arguments: list[str] | None = None) -> int:
+    options = _parser().parse_args(arguments)
+    try:
+        return options.command(options)
+    except (StateError, FlowError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nInterrupted. Run `next` or `run` to redo this step.", file=sys.stderr)
+        return 130
+
+
+def start(options: argparse.Namespace) -> int:
+    workflow, _ = WORKFLOWS[options.workflow]
+    try:
+        spec = options.spec.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise StateError(f"The spec cannot be read: {error}") from error
+    run = state.create_run(workflow.name, options.card, spec, flow.first_step(workflow))
+    print(f"Created {run.id} in {run.path}")
+    _show(run)
+    return 0
+
+
+def next_step(options: argparse.Namespace) -> int:
+    with state.open_run(_run_id(options.run)) as run:
+        _advance(run)
+        _show(run)
+        return 1 if run.data["status"] == "error" else 0
+
+
+def run_steps(options: argparse.Namespace) -> int:
+    with state.open_run(_run_id(options.run)) as run:
+        _advance(run)
+        while run.data["status"] == "ready":
+            _advance(run)
+        _show(run)
+        return 1 if run.data["status"] == "error" else 0
+
+
+def answer(options: argparse.Namespace) -> int:
+    with state.open_run(options.run) as run:
+        workflow, _ = _workflow(run)
+        flow.answer(run, workflow, options.choice, options.note)
+        print(f"Recorded: {options.choice}")
+        _show(run)
+    return 0
+
+
+def status(options: argparse.Namespace) -> int:
+    if options.run:
+        _show(state.load_run(options.run))
+        return 0
+    runs = state.list_runs()
+    if not runs:
+        print("There are no runs.")
+    for run in runs:
+        print(f"{run.id}  {_status(run)}  {run.data['step'] or ''}".rstrip())
+    return 0
+
+
+def _run_id(given: str | None) -> str:
+    """Use the given run, or the only one that is not finished."""
+    if given:
+        return given
+    active = [run.id for run in state.list_runs() if run.data["status"] not in state.FINISHED]
+    if len(active) == 1:
+        return active[0]
+    if not active:
+        raise StateError("There is no unfinished run.")
+    raise StateError(f"Say which run: {', '.join(active)}.")
+
+
+def _workflow(run: Run) -> tuple[Workflow, Agent]:
+    name = run.data["workflow"]
+    if name not in WORKFLOWS:
+        raise FlowError(f"The workflow '{name}' does not exist.")
+    return WORKFLOWS[name]
+
+
+def _advance(run: Run) -> None:
+    workflow, agent = _workflow(run)
+    place = flow.position(run, workflow)
+    before = len(run.data["history"])
+    if run.data["status"] not in (*state.FINISHED, "waiting") and place:
+        print(f"[{place.number}/{place.total}] {place.step.title}: {place.step.description}")
+        sys.stdout.flush()
+    flow.advance(run, workflow, agent)
+    for entry in run.data["history"][before:]:
+        if entry["event"] == "interrupted":
+            print("      It was interrupted before, so it ran again from the start.")
+        if entry["event"] == "failed":
+            print(f"      Failed: {entry['error']}")
+
+
+def _status(run: Run) -> str:
+    if run.data["running"]:
+        return "running" if state.is_locked(run) else "interrupted"
+    return run.data["status"]
+
+
+def _show(run: Run) -> None:
+    data = run.data
+    print(f"\n{run.id}: {_status(run)}")
+    if data["status"] not in state.FINISHED:
+        place = flow.position(run, _workflow(run)[0])
+        print(f"Step: [{place.number}/{place.total}] {place.step.title}")
+    if data["message"]:
+        print(f"Message: {data['message']}")
+    if data["question"]:
+        print(f"\n{data['question']['text']}\n")
+        for choice, meaning in data["question"]["options"].items():
+            print(f"  nagare answer {run.id} {choice}  ({meaning})")
+    if data["calls"]:
+        tokens_in = sum(call["input_tokens"] for call in data["calls"])
+        tokens_out = sum(call["output_tokens"] for call in data["calls"])
+        cost = sum(call["cost_usd"] for call in data["calls"])
+        print(
+            f"Agents: {len(data['calls'])} calls, {tokens_in} tokens in, "
+            f"{tokens_out} out, about US$ {cost:.2f}"
+        )
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="nagare", description="Drives a workflow step by step.")
+    commands = parser.add_subparsers(required=True, metavar="command")
+
+    command = commands.add_parser("start", help="create a run from a card and a spec")
+    command.add_argument("card", help="card code, such as RSE-16")
+    command.add_argument("--spec", type=Path, required=True, help="file with the spec")
+    command.add_argument("--workflow", choices=WORKFLOWS, required=True)
+    command.set_defaults(command=start)
+
+    command = commands.add_parser("next", help="run one step and stop")
+    command.add_argument("run", nargs="?", help="may be left out if only one is unfinished")
+    command.set_defaults(command=next_step)
+
+    command = commands.add_parser("run", help="run steps until the end or until you are needed")
+    command.add_argument("run", nargs="?", help="may be left out if only one is unfinished")
+    command.set_defaults(command=run_steps)
+
+    command = commands.add_parser("answer", help="record a decision made by the user")
+    command.add_argument("run")
+    command.add_argument("choice")
+    command.add_argument("--note", help="a reason or an instruction")
+    command.set_defaults(command=answer)
+
+    command = commands.add_parser("status", help="show a run, or list all of them")
+    command.add_argument("run", nargs="?")
+    command.set_defaults(command=status)
+    return parser
+
+
+if __name__ == "__main__":
+    sys.exit(main())

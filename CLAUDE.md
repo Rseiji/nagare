@@ -2,7 +2,15 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
 
-The project is in early design. There is no application code, build, lint or test command yet. Add the commands here when they exist.
+The project is in early development. The engine in `workflows/engine/` works with a fake agent. Run these checks before you call a change done; GitHub runs the same ones:
+
+```bash
+uv run ruff format --check .
+uv run ruff check .
+uv run pytest
+```
+
+The engine uses only the Python 3.12 standard library. Ruff and pytest are for development.
 
 Implementation order: first the workflow for a new feature in a new repository, then the hooks (`configure` and the adapters).
 
@@ -12,12 +20,19 @@ Implementation order: first the workflow for a new feature in a new repository, 
 nagare/
 ├── CLAUDE.md                 instructions for agents (this file)
 ├── README.md                 introduction for people
+├── .github/workflows/        lint and tests on GitHub
 ├── config/                   example of the hooks generated for each agent tool
 ├── docs/
 │   └── research/             software factory research
-└── hooks/
-    ├── template.json         starting point for a new integration
-    └── integrations/         one manifest per service, such as linear.json
+├── hooks/
+│   ├── template.json         starting point for a new integration
+│   └── integrations/         one manifest per service, such as linear.json
+├── scripts/
+│   └── nagare.py             the command: start, next, run, answer and status
+├── tests/                    tests of the engine and of the command
+└── workflows/
+    ├── engine/               steps, limits, saved state and the agent interface
+    └── example.py            small flow with a fake agent
 ```
 
 Planned, not created yet. Create a folder only when its first real file exists:
@@ -25,8 +40,6 @@ Planned, not created yet. Create a folder only when its first real file exists:
 | Folder | Purpose |
 | :- | :- |
 | `adapters/` | One adapter per agent tool, in Python. Writes the hooks in that tool's format |
-| `scripts/` | Install, configure, update, check, remove and run, in Python |
-| `workflows/` | The steps of each kind of task, in Python |
 | `skills/` | How an agent does each step well |
 | `agents/` | One Markdown file per agent role |
 | `instructions/` | Universal rules, copied to the user's machine |
@@ -42,6 +55,7 @@ When you add, move or remove a folder, update this section in the same change.
 - Use conventional commit prefixes, as in the history: `feat:`, `docs:`.
 - Put the code of the Linear card being solved in the branch name, so the two can be linked: `<type>/<card>-<short-description>`, such as `feat/rse-7-configure`. If there is no card for the work, ask the user before creating the branch.
 - Do not commit or push unless the user asks. Only the user merges.
+- Always run the same checks as the CI on this machine before you push or open a pull request, and push only when they pass. This saves CI runs.
 - Never commit credentials or a user's own permission choices.
 
 ## Integration manifests
@@ -60,8 +74,15 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Final rules are written directly in each tool's hooks file. There is no separate permissions file and no runtime command that evaluates them.
 - Agents opened by the script read, edit, test and lint only inside an isolated copy of the project. Commits, GitHub, pull requests and Linear belong to the script.
 - A failed check gets at most two corrections, and the second uses a more capable model. After that, the flow stops and calls the user.
+- An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
+- Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval.
 
 ## Known weak points
+
+- Nothing enforces yet that the user is the one behind `nagare answer`. The chat skill and its permission rule come in a later stage.
+- The fake agent proves the engine, not the quality of the skills.
+- An agent call that was interrupted is repeated, and what the lost call used may not be recorded.
+- The state folder keeps the spec, errors and answers as plain text. Only the user's account can read it, but it may hold private data.
 
 - Hooks are not a full barrier: a terminal command such as `gh` or `curl` bypasses an integration's hook. Credentials need minimal access too.
 - The hook filter depends on the connection name. The example assumes `linear`; with another name, no rule matches.

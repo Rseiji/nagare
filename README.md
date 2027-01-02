@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a local setup where coding agents take a feature from an approved spec to reviewed pull requests, within limits you define.
 
-**Status:** early design. There is nothing to install or run yet.
+**Status:** early development. The engine that runs the steps works with a fake agent. Real agents, GitHub and Linear are not connected yet.
 
 ## Why "Nagare"
 
@@ -20,7 +20,25 @@ It also describes the intent: work moves through a fixed sequence of steps. A sc
 
 ## Entry points
 
-There is no command yet. The first one will be the workflow below, started from the chat.
+The command is `scripts/nagare.py`. It needs Python 3.12 on Linux, macOS or WSL, and nothing else. For now it only runs an example, which spends no tokens:
+
+```bash
+echo "Say hello." > /tmp/spec.md
+python3 scripts/nagare.py start RSE-1 --spec /tmp/spec.md --workflow example
+python3 scripts/nagare.py run
+python3 scripts/nagare.py answer rse-1-1 approve
+python3 scripts/nagare.py run
+```
+
+| Command | What it does |
+| :- | :- |
+| `start` | Creates a run from a card code and a spec |
+| `next` | Runs one step and stops |
+| `run` | Runs steps until the end or until you are needed |
+| `answer` | Records your decision |
+| `status` | Shows a run, or lists all of them |
+
+Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If something interrupts it, `next` or `run` continues from the step it was in.
 
 The hooks come after the workflow. Their first files are already here:
 
@@ -30,7 +48,7 @@ The hooks come after the workflow. Their first files are already here:
 
 ## Using the repository
 
-The first workflow builds a new feature in a new repository. It is designed but not implemented yet. This is how you will use it:
+The first workflow builds a new feature in a new repository. Only its engine exists so far. This is how you will use it:
 
 1. **Ask:** describe the feature in the chat, starting from a Linear card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.
