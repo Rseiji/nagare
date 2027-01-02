@@ -24,8 +24,7 @@ from typing import Any
 
 PROTOCOL = "2025-06-18"
 LOGIN_SECONDS = 300
-LOGIN = f"python3 {Path(__file__).resolve().parents[2] / 'scripts' / 'nagare.py'} login"
-LOGIN_AGAIN = f"Log in again with `{LOGIN}`."
+LOGIN_AGAIN = "Log in again with `nagare login`."
 
 
 class McpError(Exception):
@@ -121,7 +120,7 @@ class Access:
             saved = json.loads(self._file.read_text(encoding="utf-8"))
             return {"client_id": saved["client_id"], "access_token": saved["access_token"], **saved}
         except FileNotFoundError:
-            text = f"Nagare has no access to {self._name} yet. Log in with `{LOGIN}`."
+            text = f"Nagare has no access to {self._name} yet. Log in with `nagare login`."
             raise McpError(text) from None
         except (ValueError, KeyError, TypeError):
             raise McpError(f"{self._file} is damaged. {LOGIN_AGAIN}") from None

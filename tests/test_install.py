@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from adapters import setup
 from adapters.claude_code import ASK_RULES, InstallError, install
+from workflows.engine import state
 
 ROOT = Path(__file__).parent.parent
 
@@ -36,10 +38,11 @@ def files(folder):
     }
 
 
-def run(script, *arguments, home):
+def run(program, *arguments, home):
     keep = {"PATH": os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1"}
+    python = [sys.executable] if program.suffix == ".py" else []
     return subprocess.run(
-        [sys.executable, script, *arguments],
+        [*python, program, *arguments],
         env={**keep, "HOME": str(home)},
         cwd=home,
         capture_output=True,
@@ -51,14 +54,14 @@ def run(script, *arguments, home):
 def test_it_works_without_the_repository(source, folder):
     home = folder.parent
     home.mkdir()
-    done = run(source / "scripts" / "install.py", home=home)
+    done = run(source / "scripts" / "nagare.py", "install", home=home)
     assert done.returncode == 0, done.stderr
     shutil.rmtree(source)
-    script = folder / "nagare" / "scripts" / "nagare.py"
+    nagare = home / ".local" / "bin" / "nagare"
     (home / "spec.md").write_text("Say hello.")
     start = ("start", "RSE-1", "--spec", home / "spec.md", "--workflow", "example")
     for arguments in (start, ("run",), ("answer", "rse-1-1", "approve"), ("run",)):
-        done = run(script, *arguments, home=home)
+        done = run(nagare, *arguments, home=home)
         assert done.returncode == 0, done.stderr
     assert "rse-1-1: done" in done.stdout
     code = "import sys; sys.path.insert(0, sys.argv[1]); from workflows import new_feature as n; "
@@ -167,3 +170,112 @@ def test_another_chat_can_use_the_program_of_this_machine(source, folder):
     found = files(folder)
     assert b"wsl.exe -- the-command next" in found["skills/nagare-feature/SKILL.md"]
     assert not [name for name in found if name.endswith(".py")]
+
+
+# The command, with install and update.
+
+
+def git(folder, *arguments):
+    identity = ["-c", "user.name=t", "-c", "user.email=t@localhost"]
+    subprocess.run(["git", "-C", folder, *identity, *arguments], check=True, capture_output=True)
+
+
+def commit(folder, title):
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "-m", title)
+
+
+@pytest.fixture
+def repository(source, folder, monkeypatch):
+    """The source as a repository on GitHub, and a home folder with nothing."""
+    git(source, "init", "-q", "-b", "main")
+    commit(source, "first version")
+    monkeypatch.setenv("HOME", str(folder.parent))
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
+    for name in ("CLAUDE_CONFIG_DIR", "XDG_STATE_HOME", "WSL_DISTRO_NAME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(setup, "ROOT", source)
+    monkeypatch.setattr(setup, "REPOSITORY", str(source))
+    return source
+
+
+def test_an_update_brings_what_was_committed(repository, folder, capfd):
+    setup.install()
+    assert "first version" in capfd.readouterr().out
+    (repository / "skills" / "nagare-new").mkdir()
+    (repository / "skills" / "nagare-new" / "SKILL.md").write_text("run {{nagare}} now")
+    shutil.rmtree(repository / "skills" / "nagare-split")
+    commit(repository, "second version")
+    (repository / "workflows" / "example.py").write_text("not committed")
+    setup.update()
+    shown = capfd.readouterr().out
+    assert "New since your version" in shown
+    assert "Installed" in shown and "second version" in shown
+    assert "nagare login" not in shown
+    launcher = folder.parent / ".local" / "bin" / "nagare"
+    assert (folder / "skills/nagare-new/SKILL.md").read_text() == f"run {launcher} now"
+    assert not (folder / "skills" / "nagare-split").exists()
+    assert "not committed" not in (folder / "nagare/workflows/example.py").read_text()
+    setup.update()
+    assert "already up to date" in capfd.readouterr().out
+
+
+def test_an_update_can_use_a_folder(repository, folder, capfd):
+    setup.install()
+    (repository / "skills" / "nagare-spec" / "SKILL.md").write_text("trying")
+    setup.update(repository)
+    assert (folder / "skills/nagare-spec/SKILL.md").read_text() == "trying"
+    assert "not committed" in capfd.readouterr().out
+
+
+def test_an_update_keeps_the_choice_of_windows(repository, folder, tmp_path, monkeypatch):
+    far = tmp_path / "windows" / ".claude"
+    monkeypatch.setenv("WSL_DISTRO_NAME", "Ubuntu")
+    monkeypatch.setattr(setup, "_windows_folder", lambda: far)
+    setup.install(windows=True)
+    shutil.rmtree(far)
+    setup.install()
+    launcher = folder.parent / ".local" / "bin" / "nagare"
+    text = (far / "skills/nagare-feature/SKILL.md").read_text()
+    assert f"`wsl.exe -d Ubuntu -- {launcher} next" in text
+
+
+def test_a_failed_download_changes_nothing(repository, folder, monkeypatch):
+    setup.install()
+    before = files(folder)
+    monkeypatch.setattr(setup, "REPOSITORY", str(repository / "missing"))
+    with pytest.raises(InstallError, match="download failed"):
+        setup.update()
+    with pytest.raises(InstallError, match="not the Nagare repository"):
+        setup.update(folder)
+    assert files(folder) == before
+
+
+def test_a_command_of_another_program_is_not_replaced(repository, folder):
+    other = folder.parent / ".local" / "bin" / "nagare"
+    other.parent.mkdir(parents=True)
+    other.write_text("another program")
+    with pytest.raises(InstallError, match="not from Nagare"):
+        setup.install()
+    assert other.read_text() == "another program"
+    assert not folder.exists()
+
+
+def test_nothing_changes_in_the_middle_of_a_step(repository, folder):
+    setup.install()
+    run = state.create_run("example", "RSE-1", "spec", "greet")
+    with state.open_run(run.id) as busy:
+        busy.data["running"] = True
+        busy.save()
+        for action in (setup.install, setup.update):
+            with pytest.raises(InstallError, match="middle of a step"):
+                action()
+    setup.install()
+
+
+def test_the_installed_copy_cannot_install_itself(repository, folder):
+    setup.install()
+    nagare = folder.parent / ".local" / "bin" / "nagare"
+    done = run(nagare, "install", home=folder.parent)
+    assert done.returncode == 1
+    assert "nagare update" in done.stderr

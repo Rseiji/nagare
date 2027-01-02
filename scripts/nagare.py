@@ -7,6 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from adapters import setup
+from adapters.claude_code import InstallError
 from workflows import example, new_feature
 from workflows.engine import flow, linear, mcp, state
 from workflows.engine.agent import Agent
@@ -25,12 +27,22 @@ def main(arguments: list[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
         return options.command(options)
-    except (StateError, FlowError, McpError) as error:
+    except (StateError, FlowError, McpError, InstallError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("\nInterrupted. Run the same command to try again.", file=sys.stderr)
         return 130
+
+
+def install(options: argparse.Namespace) -> int:
+    setup.install(options.windows)
+    return 0
+
+
+def update(options: argparse.Namespace) -> int:
+    setup.update(options.source)
+    return 0
 
 
 def login(options: argparse.Namespace) -> int:
@@ -171,8 +183,26 @@ def _show(run: Run) -> None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="nagare", description="Drives a workflow step by step.")
+    parser = argparse.ArgumentParser(prog="nagare", description="A personal software factory.")
     commands = parser.add_subparsers(required=True, metavar="command")
+
+    command = commands.add_parser("install", help="install this copy of the repository")
+    command.add_argument(
+        "--windows",
+        action="store_true",
+        help="from WSL, also install for Claude Code on Windows. Updates remember it",
+    )
+    command.set_defaults(command=install)
+
+    command = commands.add_parser("update", help="install the newest version, from GitHub")
+    command.add_argument(
+        "--from",
+        dest="source",
+        type=Path,
+        metavar="folder",
+        help="use a folder with the repository instead, such as to try something before a merge",
+    )
+    command.set_defaults(command=update)
 
     command = commands.add_parser("login", help="connect Nagare to Linear, in the browser")
     command.set_defaults(command=login)

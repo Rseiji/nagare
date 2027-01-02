@@ -23,27 +23,35 @@ It also describes the intent: work moves through a fixed sequence of steps. A sc
 This repository is only the source. Install it on your machine, and it works in any folder:
 
 ```bash
-python3 scripts/install.py
+python3 scripts/nagare.py install
 ```
 
-It copies the skills to `~/.claude/skills` and the program to `~/.claude/nagare`, and adds to `~/.claude/settings.json` the rule that asks for your click before an answer is recorded. What you already have there stays, and your own changes to Nagare's files go to a backup in `~/.claude/nagare/backups`. Nothing installed depends on this repository, so you can move it or delete it. To update, run the same command again with a newer version.
+After that, everything is done with one command, `nagare`. The installation copies the skills to `~/.claude/skills`, the program to `~/.claude/nagare` and the command to `~/.local/bin`, and adds to `~/.claude/settings.json` the rule that asks for your click before an answer is recorded. What you already have there stays, and your own changes to Nagare's files go to a backup in `~/.claude/nagare/backups`. Nothing installed depends on this repository, so you can move it or delete it.
 
-If you use WSL and open Claude Code on Windows, such as in the desktop app, add `--windows`. The skills also go to the `.claude` of your Windows user, and the program keeps running in WSL.
+To bring what was merged into `main` to your machine, run `nagare update`, or ask for it in the chat. It downloads the newest version from GitHub. To try something before the merge, use your own copy of the repository:
 
-It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. The installation shows the command that connects it to Linear, in the browser.
+```bash
+nagare update --from ~/nagare
+```
 
-The command is `scripts/nagare.py`, here or in `~/.claude/nagare`. To see the engine without spending tokens, run the example:
+If you use WSL and open Claude Code on Windows, such as in the desktop app, add `--windows` to the installation. Updates remember it. The skills also go to the `.claude` of your Windows user, and the program keeps running in WSL.
+
+It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. Run `nagare login` once to connect it to Linear, in the browser.
+
+To see the engine without spending tokens, run the example:
 
 ```bash
 echo "Say hello." > /tmp/spec.md
-python3 scripts/nagare.py start RSE-1 --spec /tmp/spec.md --workflow example
-python3 scripts/nagare.py run
-python3 scripts/nagare.py answer rse-1-1 approve
-python3 scripts/nagare.py run
+nagare start RSE-1 --spec /tmp/spec.md --workflow example
+nagare run
+nagare answer rse-1-1 approve
+nagare run
 ```
 
 | Command | What it does |
 | :- | :- |
+| `install` | Installs this copy of the repository |
+| `update` | Installs the newest version, from GitHub |
 | `login` | Connects Nagare to Linear, in the browser |
 | `start` | Creates a run from a card code and a spec |
 | `next` | Runs one step and stops |
@@ -58,6 +66,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-design`](skills/nagare-design/SKILL.md): how an agent proposes two designs. Adapted from pstack, under the MIT License.
 - [`skills/nagare-base`](skills/nagare-base/SKILL.md) and [`skills/nagare-split`](skills/nagare-split/SKILL.md): how agents set up the project and split the feature. The second is adapted from pstack.
 - [`skills/nagare-acceptance`](skills/nagare-acceptance/SKILL.md) and [`skills/nagare-implement`](skills/nagare-implement/SKILL.md): how one agent writes the tests of a part, and another builds it. The second is adapted from pstack.
+- [`skills/nagare-update`](skills/nagare-update/SKILL.md): how the chat updates Nagare when you ask.
 
 The hooks come after the workflow. Their first files are already here:
 

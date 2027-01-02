@@ -1,6 +1,6 @@
 # Nagare
 
-Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is only the source. `scripts/install.py` copies it to the configuration folder of the user's agent tool, such as `~/.claude`, and what is installed never depends on this repository. It is not a plugin.
+Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is only the source. `nagare install` copies it to the configuration folder of the user's agent tool, such as `~/.claude`, and what is installed never depends on this repository. It is not a plugin.
 
 The project is in early development. The `new-feature` workflow is complete, from the card to Done, but it has not run on a real project yet. The GitHub and Linear actions were tried on the real services, but only one by one. Run these checks before you call a change done; GitHub runs the same ones:
 
@@ -30,7 +30,8 @@ nagare/
 ├── README.md                 introduction for people
 ├── .github/workflows/        lint and tests on GitHub
 ├── adapters/
-│   └── claude_code.py        copies Nagare to the folder of Claude Code
+│   ├── claude_code.py        copies Nagare to the folder of Claude Code
+│   └── setup.py              install and update
 ├── config/                   example of the hooks generated for each agent tool
 ├── docs/
 │   └── research/             software factory research
@@ -38,8 +39,7 @@ nagare/
 │   ├── template.json         starting point for a new integration
 │   └── integrations/         one manifest per service, such as linear.json
 ├── scripts/
-│   ├── install.py            installs or updates Nagare on this machine
-│   └── nagare.py             the command: login, start, next, run, answer and status
+│   └── nagare.py             the only command: install, update, login, start, next, run, answer and status
 ├── skills/                   how the chat and the agents do each step
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
@@ -96,15 +96,18 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule that the installation adds to the user's settings asks for a click each time; do not remove it or add a rule that allows the command.
 - There is no `.claude` folder in this repository. What the user's `.claude` needs from Nagare comes from the installation, and works in any folder.
 - The installation adds to what the user has and never replaces it. It only changes its own files, and keeps a backup of what the user changed in them.
+- There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script.
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
 - There is one adapter per agent tool, in Python, in `adapters/`.
 
 ## Known weak points
 
-- The click on `nagare answer` depends on a rule that matches the text of the command. An agent that wrote the command in another way, or edited the saved run, would get around it.
-- A change in this repository only reaches the user's machine when they install again. Nothing warns that the installed version is old.
+- The click on `nagare answer` depends on a rule that matches the text of the command. It may also ask for a click in other commands that have both words. An agent that wrote the command in another way, or edited the saved run, would get around it.
+- A change in this repository only reaches the user's machine with `nagare update`. Nothing warns that the installed version is old.
+- An update runs what is in `main` on GitHub. Whoever can write there can run code on the user's machine.
+- There is no command to go back to an older version. Use `nagare update --from` with a copy of the repository at that commit.
 - There is no command to remove Nagare yet. Backups are never deleted either.
-- An update during a run changes the program and the skills of the next steps of that run.
+- An update waits for a step to end, but it can happen between two steps. Then the rest of that run uses the new program and skills.
 - The installation rewrites the whole settings file to add its rule. A change that another program makes in the same instant can be lost.
 - On Windows the program still runs in WSL, so the skills installed there stop working if the distribution is renamed or removed.
 - The fake agent proves the engine, not the quality of the skills.
