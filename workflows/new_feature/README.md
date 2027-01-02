@@ -134,6 +134,7 @@ It is a comment, and not in the text of the card, because the script compares th
 - The changes you ask for at the end go to the agent of the last part, which knows less about the others.
 - The script does not wait for the CI of the project before it merges a part.
 - A title of up to 60 characters can still be a bad title. The script only counts.
+- The script compares the modules of the design and of the parts by their paths, and ignores the text around them. In a name with a path, another one without a dot or a slash, such as `Dockerfile`, is not seen.
 - If the main branch changes during a long feature, the last pull request can have conflicts, and you solve them on GitHub. The script does not bring the changes of the main branch to the branch of the feature.
 - The problems with the other work of the main branch only appear after the last merge, when the script checks it. The CI of the project, if it has one, can find them before.
 - The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.

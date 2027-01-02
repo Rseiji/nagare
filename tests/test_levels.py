@@ -2,7 +2,7 @@
 
 import pytest
 
-from workflows.new_feature.levels import QUESTIONS, classify, modules
+from workflows.new_feature.levels import QUESTIONS, classify, modules, paths
 
 
 def part(files=1, criteria=1, **answers):
@@ -47,3 +47,16 @@ def test_tests_and_documents_are_not_modules_and_the_same_name_counts_once():
     names = ["`app.py`", "./app.py", "core/", "tests/test_app.py", "app_test.py", "tests"]
     names += ["README.md", "docs/guide.txt", "docs"]
     assert modules({"modules": names}) == {"app.py", "core"}
+
+
+def test_what_an_agent_writes_around_a_name_is_left_out():
+    """These are the names of a real design, and of a real split without the notes."""
+    design = ["contador/palavras.py (muda)", "contador/__main__.py (muda)"]
+    design += ["README.md e CLAUDE.md (mudam)", "tests/test_json.py (novo)"]
+    split = ["contador/palavras.py", "contador/__main__.py"]
+    assert modules({"modules": design}) == modules({"modules": split}) == set(split)
+
+
+def test_a_name_can_have_more_than_one_path():
+    names = ["`app.py`, `./core/` and .github/ci.yml (new, small)", "core", "the package", "./"]
+    assert paths(names) == {"app.py", "core", ".github/ci.yml", "the package"}

@@ -138,7 +138,7 @@ class AddFeature(NewFeature):
         found = []
         if facts["tests"] == "0" or not any(line[0] == "pytest" for line in facts["commands"]):
             found.append("no old test passes")
-        names = sorted({levels.clean(name) for name in part["modules"]} - {"", ".", "/"})
+        names = sorted(levels.paths(part["modules"]))
         found += [
             f"changes {name}"
             for name in names
