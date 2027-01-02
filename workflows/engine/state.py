@@ -62,7 +62,9 @@ class Run:
         _sync_directory(self.path)
 
 
-def create_run(workflow: str, card: str, spec: str, first_step: str) -> Run:
+def create_run(
+    workflow: str, card: str, spec: str, first_step: str, repository: str | None = None
+) -> Run:
     """Create a run for a card, unless the card already has an unfinished one."""
     card = card.lower()
     if not CARD_PATTERN.fullmatch(card):
@@ -89,6 +91,7 @@ def create_run(workflow: str, card: str, spec: str, first_step: str) -> Run:
                     "schema": SCHEMA,
                     "workflow": workflow,
                     "card": card,
+                    "repository": repository,
                     "status": "ready",
                     "step": first_step,
                     "running": False,
