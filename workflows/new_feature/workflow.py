@@ -25,7 +25,7 @@ from workflows.engine.flow import (
 )
 from workflows.engine.github import CREATES, GitHub, PullRequest
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
-from workflows.new_feature import levels, spec
+from workflows.new_feature import levels, spec, usage
 from workflows.new_feature.python_project import PythonProject, bad_library
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -581,7 +581,11 @@ class NewFeature:
 
     def merge_part(self, number: int, context: Context) -> Outcome:
         published = context.result(f"part-{number}-publish")
-        return self._wait_for_merge(context, published, _part_card(context, number)["code"])
+        code = _part_card(context, number)["code"]
+        outcome = self._wait_for_merge(context, published, code)
+        if isinstance(outcome, Done):
+            usage.comment_part(self._board(), context, code, number)
+        return outcome
 
     # The end.
 
@@ -620,6 +624,8 @@ class NewFeature:
 
     def finish(self, context: Context) -> Outcome:
         self._move(context.card, Stage.FINISHED)
+        cards = context.result("publish-parts")["cards"]
+        usage.comment_total(self._board(), context, [card["code"] for card in cards])
         totals = context.totals
         later = sum(decision["choice"] == "later" for decision in context.decisions)
         lines = [

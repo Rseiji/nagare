@@ -15,7 +15,7 @@ from workflows.engine.agent import AgentReply
 from workflows.engine.board import Board, Stage
 from workflows.engine.flow import Ask, Context, Done, Failed, Outcome, Redo, Step, Stop, Workflow
 from workflows.engine.github import GitHub
-from workflows.new_feature import spec
+from workflows.new_feature import spec, usage
 from workflows.new_feature.workflow import DEVELOP, ask_agent, wrong_tests
 
 MAX_OUTPUT = 3000
@@ -362,6 +362,7 @@ class Bugfix(AddFeature):
 
     def finish(self, context: Context) -> Outcome:
         self._move(context.card, Stage.FINISHED)
+        usage.comment_total(self._board(), context)
         totals = context.totals
         lines = [
             f"{context.card.upper()} is fixed: {context.result('publish')['url']}",

@@ -59,7 +59,7 @@ You can type them in any terminal. In practice, the chat runs most of them for y
 | `nagare run` | Runs the steps until it ends or needs you | To move forward |
 | `nagare next` | Runs one step and stops | To follow closely. This is what the chat does |
 | `nagare answer` | Records your decision, such as approving the spec or choosing the design | When the run stops with a question. Claude Code asks for your click |
-| `nagare status` | Shows the step, the question and the spending of a run, or lists all of them | To find out where you are |
+| `nagare status` | Shows the progress, the question and the spending of a run, or lists all of them | To find out where you are |
 
 A whole feature looks like this:
 
@@ -76,6 +76,24 @@ nagare answer rse-30-1 merged             # after you merged it on GitHub. The l
 For a project that is already on GitHub, use `--workflow add-feature`, or `--workflow bugfix` with a bug report, and its name in `--repository`.
 
 `rse-30-1` is the first run of the card RSE-30. When there is a question, `nagare status rse-30-1` shows the answers you can give. To ask for something different, add a note, such as `nagare answer rse-30-1 redo --note "No database"` for other designs, or `changes --note "..."` for a pull request.
+
+When a step starts and ends, and in `nagare status <run>`, you see who acts, how far the run is and what is happening:
+
+```text
+🔧 Check part 1: the script runs style, types, tests and the criteria
+   █████████░░░░░░░░░░░  step 17 of 33
+✅ Check part 1: The tests passed.
+
+🔧 rse-30-1: ready
+   ██████████░░░░░░░░░░  step 18 of 33
+   Open the pull request of part 1: the script sends the work to GitHub
+```
+
+- **Who acts:** 🔧 the script, 🤖 an agent or 👤 you.
+- **What happened:** ✅ it ended, ❌ it failed, 🔁 it goes back to an earlier step because you asked, ⚠️ it was interrupted.
+- **How the run is:** 🙋 it waits for your answer, ⏸️ it is paused, 🛑 you stopped it, ✅ it is done.
+
+Nobody knows how many steps a feature has before an agent splits it in parts. Until then the bar has one block for each step that ended, and no end: `███░…  step 4 of at least 17`. The bar counts steps, not time. The chat is only told when a step ends, so it does not show live what happens inside one. For a long failure, only the first lines appear.
 
 To see how it works without spending tokens, use the example, with a fake agent:
 
@@ -133,6 +151,10 @@ An update adds what is new and keeps what you changed. A value that you never ch
 
 In the chat, ask for a drawing, such as "draw how the login works". You get an image and a file that you can edit in [excalidraw.com](https://excalidraw.com). Nothing is sent to Excalidraw.
 
+**See if a text looks like AI**
+
+In the chat, give a text in Portuguese or English and ask if it looks written by AI. You get the passages that look like it, with the reason for each one and how strong the sign is. This is often wrong, both ways, so it is a hint and not a proof. Do not use it to accuse anyone. The signs also change with each new model, so the list gets old.
+
 **Measure Nagare**
 
 `python3 scripts/nagare.py benchmark` builds five small projects with real agents and examines each one with tests that they never saw. It only works in this repository, and it uses your subscription. See [the benchmark](benchmarks/README.md).
@@ -148,6 +170,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-acceptance`](skills/nagare-acceptance/SKILL.md) and [`skills/nagare-implement`](skills/nagare-implement/SKILL.md): how one agent writes the tests of a part, and another builds it. The second is adapted from pstack.
 - [`skills/nagare-diagram`](skills/nagare-diagram/SKILL.md): how the chat draws a diagram when you ask, with the program that draws it.
 - [`skills/nagare-rules-check`](skills/nagare-rules-check/SKILL.md): what the chat does when you ask if a repository has too many rules. It uses `/doctor prompt-audit`, from Claude Code, which only you can start.
+- [`skills/nagare-ai-text`](skills/nagare-ai-text/SKILL.md): how the chat points at what looks written by AI in a text. Adapted from humanizer, under the MIT License.
 - [`skills/nagare-existing`](skills/nagare-existing/SKILL.md): what every agent also receives when the project already exists.
 - [`skills/nagare-bug-report`](skills/nagare-bug-report/SKILL.md), [`skills/nagare-reproduce`](skills/nagare-reproduce/SKILL.md) and [`skills/nagare-fix`](skills/nagare-fix/SKILL.md): how the chat writes a bug report, and how agents reproduce the bug and fix it.
 - [`skills/nagare-update`](skills/nagare-update/SKILL.md): how the chat updates Nagare when you ask.
@@ -181,5 +204,7 @@ After the installation, open Claude Code in any folder and ask to build a featur
 6. **Review each part:** one agent writes the acceptance tests and another implements the part without seeing them. The script checks it and opens a pull request. You merge it and say so in the chat, and only then does the next part start.
 7. **Release:** after the last merge, the script checks every acceptance criterion again in `develop` and opens one pull request to `main`. Merge it with a merge commit, and not with a squash.
 8. **Finish:** the script moves the card to Done and shows the time, the failed checks and the estimated spending.
+
+Each card also gets a comment with the tokens and an estimate in dollars: a part after its merge, and the feature at the end, with the total. The estimate comes from Claude Code. With a subscription, it is not what you pay.
 
 The flow stops and asks you when a part still fails after two corrections, or when the work goes beyond the approved spec or design.

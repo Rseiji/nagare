@@ -59,7 +59,7 @@ nagare/
 ├── skills/                   how the chat and the agents do each step. A tool that only one skill uses is in its folder
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
-    ├── engine/               steps, limits, saved state, agent, the settings, the check of the access rules, sandbox, git, GitHub, MCP, the board and Linear
+    ├── engine/               steps, limits, saved state, agent, the settings, the check of the access rules, the messages of the progress, sandbox, git, GitHub, MCP, the board and Linear
     ├── example.py            small flow with a fake agent
     ├── add_feature/          a feature in a Python project that already exists
     │   ├── README.md         how it works, with a drawing of the flow
@@ -73,6 +73,7 @@ nagare/
         ├── workflow.py       the steps of a new feature in a new repository
         ├── python_project.py the Python project it creates, and its check
         ├── levels.py         how hard a part is, which decides its agent
+        ├── usage.py          the comments in the cards with the tokens and the estimate in dollars
         └── spec.py           format of the spec and of the card
 ```
 
@@ -99,7 +100,7 @@ Everything goes through `nagare`, which is `scripts/nagare.py`. Each command has
 | `nagare next [<run>]` | Runs one step and stops |
 | `nagare run [<run>]` | Runs steps until the end, or until the user is needed |
 | `nagare answer <run> <choice> [--note <text>] [--note-file <file>]` | Records a decision of the user. It takes only one of the two notes, and needs their click |
-| `nagare status [<run>]` | Shows a run, or lists all of them |
+| `nagare status [<run>]` | Shows a run and its progress, or lists all of them |
 | **Board** | |
 | `nagare board search <text>` | Finds cards by words |
 | `nagare board show <card>` | Shows a card and its comments |
@@ -164,6 +165,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - A run from before Git Flow has no `develop` in the result of `create-repository` or `study`, and ends the old way. Keep this while such a run can exist.
 - A workflow never names the service of the cards. It uses the `Board` of `workflows/engine/board.py`, and `board_factory.py` gives the one in `board.service` of the settings, which starts as Linear. A new board is one module that follows `Board`, one line in the factory, one manifest and its access in the settings. A workflow moves a card to a `Stage`, and `board.states` has the name that the board gives to it.
 - The script uses Linear through its official MCP server. The access the user gave in the browser stays in `~/.config/nagare/linear.json`, readable only by the user. Never print it, log it or pass it to an agent.
+- What a run used goes in comments of the cards, and never in their text, because the script compares that text with the approved spec. The note that the value is an estimate stays next to the number.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule that the installation adds to the user's settings asks for a click each time; do not remove it or add a rule that allows the command.
 - There is no `.claude` folder in this repository. What the user's `.claude` needs from Nagare comes from the installation, and works in any folder.
@@ -180,6 +182,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
 - A diagram only appears when the user asks. The chat says what is in it, and the code decides the places.
 - There is one adapter per agent tool, in Python, in `adapters/`.
+- The command draws the progress of a run, in `workflows/engine/progress.py`, and the chat only copies it. The output has no colors and no cursor movement. The description of a step names who acts first: the script, an agent or you.
 
 ## Known weak points
 
@@ -192,6 +195,12 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The installation rewrites the whole settings file to add its rule. A change that another program makes in the same instant can be lost.
 - On Windows the program still runs in WSL, so the skills installed there stop working if the distribution is renamed or removed.
 - The fake agent proves the engine, not the quality of the skills. The benchmark tries them, but only on small and clean projects, and its results vary.
+- The chat is only told when a step ends, so the progress inside a step does not appear live. A step with an agent can take 30 minutes.
+- Nobody knows the total of steps before the feature is split in parts. Until then the bar has no end and the total is "at least", so it does not say how much is left.
+- `progress.py` knows the step that creates the others by its name, `split`. A new workflow that does it in a step with another name would show a total that grows.
+- The bar counts steps, not time. It also goes back when a step has to be done again.
+- The chat copies the progress, so it can still leave it out or change it. The titles and descriptions of the steps are in English.
+- The progress shows only the first lines of a failure. The whole text is in the question, if the corrections run out, and in the state of the run.
 - A diagram shows what the chat understood. It can be different from the code, and it does not change when the code does.
 - After the user edits the Excalidraw file, the image stays as it was. They have to export a new one there.
 - The image is an SVG, because Python alone cannot draw text in a PNG. Some programs do not show it.
@@ -201,6 +210,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Git Flow has more branches and more merges for the user to approve, which can weigh on a small project.
 - The script alone does not stop a push to `main` or `develop` made outside it. For that, GitHub has to protect the branches.
 - A release or a hotfix that is merged with a squash can give conflicts in the next release. The script asks for a merge commit, and does not check how the user merged.
+- `nagare-ai-text` is often wrong, both ways. Its result is a hint and not a proof, and must not be used to accuse anyone.
+- The signs in `nagare-ai-text` change with each new model, so the list gets old, and nothing warns about it. The ones in Portuguese were not measured.
 - The weak points of `add-feature` and `bugfix` are in the README of each one. The benchmark does not cover them yet.
 - The weak points of the table of agents are in `config/README.md`.
 - The weak points of the benchmark are in `benchmarks/README.md`.
@@ -232,7 +243,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The script calculates the level of a part from what an agent says about it. It does not know if the answers are wrong, or if a part is too big. The user only sees it in the list or in the pull request.
 - With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.
 - What a used-up subscription looks like was inferred from the format of its events. It has not been seen in a real run.
-- A call that passes the time limit records no usage, so the spending total is lower than the real one.
+- A call that passes the time limit records no usage, so the spending total is lower than the real one, also in the comments of the cards.
+- The dollars are an estimate of Claude Code. With a subscription, they are not what the user pays.
 - An agent call that was interrupted is repeated, and what the lost call used may not be recorded.
 - The state folder keeps the spec, errors and answers as plain text. Only the user's account can read it, but it may hold private data.
 

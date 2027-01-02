@@ -43,7 +43,7 @@ It studies the project and protects its old tests in the same way as [`add-featu
    pull request to develop ────── 🙋 you merge it
    and the same check there
       ↓
- Card in Done, with the cause, the time and the cost
+ Card in Done, with a comment of what it used
 ```
 
 There are no designs and no parts. If a fix needs them, it is a feature: use `add-feature`.
@@ -63,7 +63,7 @@ There are no designs and no parts. If a fix needs them, it is a feature: use `ad
 | Review the fix | You | The pull request explains the cause. Up to three rounds of changes |
 | Final check | Script | Checks the project after the merge |
 | Take a hotfix to `develop` | You | The script opens the second pull request, you merge it, and the script checks `develop` |
-| Finish | Script | Moves the card to Done |
+| Finish | Script | Moves the card to Done, and comments in it the tokens, an estimate in dollars and the models of the whole run |
 
 The test of the bug stays in the project, so the same bug cannot come back without a check failing.
 
@@ -91,6 +91,8 @@ It has five sections, and the script refuses it if one is missing: what happens,
 - If you take the hotfix to `develop` by yourself before the script does, there is nothing left to merge. GitHub refuses the second pull request, and the run stays in that step.
 - In a hotfix, the list of checks that you approve is the one of `develop`. The one of `main` comes after, and nobody asks you again.
 - The script alone does not stop a push to `main` or `develop` made outside it. For that, GitHub has to protect the branches.
+- The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
+- A run that ends before the finish, also when the bug cannot be reproduced, leaves no comment of what it used.
 - A bug that needs the network, a database, another system or another version of Python may not appear here. Then the run ends without a fix.
 - A bug that happens only sometimes is refused when the two runs give different results.
 - The script sees that a test fails, not that it fails because of the right bug. That is why you confirm it.
