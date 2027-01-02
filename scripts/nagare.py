@@ -14,7 +14,18 @@ from adapters.manifests import ManifestError
 from workflows import example
 from workflows.add_feature import workflow as add_feature
 from workflows.bugfix import workflow as bugfix
-from workflows.engine import board_factory, config, flow, gate, git, mcp, results, roster, state
+from workflows.engine import (
+    board_factory,
+    config,
+    flow,
+    gate,
+    git,
+    mcp,
+    progress,
+    results,
+    roster,
+    state,
+)
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
 from workflows.engine.config import SettingsError
@@ -48,6 +59,7 @@ ERRORS = (
 
 
 def main(arguments: list[str] | None = None) -> int:
+    progress.never_crash(sys.stdout)
     options = _parser().parse_args(arguments)
     try:
         return options.command(options)
@@ -378,16 +390,10 @@ def _advance(run: Run) -> None:
     table, limits = roster.load(data), config.limits(data)
     before = len(run.data["history"])
     if run.data["status"] not in (*state.FINISHED, "waiting") and place:
-        print(f"[{place.number}/{place.total}] {place.step.title}: {place.step.description}")
-        sys.stdout.flush()
+        print(progress.started(run, workflow), flush=True)
     flow.advance(run, workflow, agent, table, limits)
-    for entry in run.data["history"][before:]:
-        if entry["event"] == "interrupted":
-            print("      It was interrupted before, so it ran again from the start.")
-        if entry["event"] == "failed":
-            print(f"      Failed: {entry['error']}")
-        if entry["event"] == "finished" and entry.get("summary"):
-            print(f"      {entry['summary']}")
+    for message in progress.ended(run, workflow, place.step.title, before):
+        print(message, flush=True)
 
 
 def _status(run: Run) -> str:
@@ -398,10 +404,8 @@ def _status(run: Run) -> str:
 
 def _show(run: Run) -> None:
     data = run.data
-    print(f"\n{run.id}: {_status(run)}")
-    if data["status"] not in state.FINISHED:
-        place = flow.position(run, _workflow(run)[0])
-        print(f"Step: [{place.number}/{place.total}] {place.step.title}")
+    workflow = None if data["status"] in state.FINISHED else _workflow(run)[0]
+    print(f"\n{progress.status(run, workflow, _status(run))}")
     if data["message"]:
         print(f"Message: {data['message']}")
     if data["question"]:

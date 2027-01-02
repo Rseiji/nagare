@@ -90,7 +90,7 @@ The level decides which model writes the tests and the code of a part. The scrip
 | `medium` | More modules or more criteria |
 | `complex` | A hard algorithm |
 
-Any risk raises it by one level: concurrency, security, or deleting and converting data of the user. In a project that already exists, also when no old test passes, or when the part changes an old test or a setting. New files of tests do not count as modules.
+Any risk raises it by one level: concurrency, security, or a change that can damage data that the user had before the feature. In a project that already exists, also when no old test passes, or when the part changes an old test or a setting. New files of tests and documents do not count as modules.
 
 ## What it used
 

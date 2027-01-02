@@ -43,6 +43,7 @@ def test_it_says_why():
     )
 
 
-def test_the_tests_are_not_modules_and_the_same_name_counts_once():
+def test_tests_and_documents_are_not_modules_and_the_same_name_counts_once():
     names = ["`app.py`", "./app.py", "core/", "tests/test_app.py", "app_test.py", "tests"]
+    names += ["README.md", "docs/guide.txt", "docs"]
     assert modules({"modules": names}) == {"app.py", "core"}
