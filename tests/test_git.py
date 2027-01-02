@@ -4,11 +4,14 @@ import subprocess
 
 import pytest
 
+from workflows.engine.gate import AccessError
 from workflows.engine.git import (
     GitError,
     clone,
     commit,
+    current_branch,
     files,
+    github_name,
     open_base,
     push,
     restore,
@@ -211,3 +214,57 @@ def test_the_newest_base_can_be_seen_again_and_again(copy, tmp_path, remote):
         (copy / "README.md").write_text("formatted here")
         open_base(copy, "main")
         assert (copy / "README.md").read_text() == text
+
+
+def test_git_does_not_reach_github_without_a_rule(copy, tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    url = "https://github.invalid/me/app.git"
+    with pytest.raises(AccessError, match="git_fetch"):
+        clone(url, tmp_path / "other")
+    start_branch(copy, "feat/x", "main")
+    git(copy, "remote", "set-url", "origin", url)
+    with pytest.raises(AccessError, match="git_push"):
+        push(copy, "feat/x")
+    with pytest.raises(AccessError, match="git_fetch"):
+        start_branch(copy, "feat/y", "main")
+
+
+def test_the_git_hooks_run_only_in_a_folder_of_the_user(copy):
+    start_branch(copy, "feat/x", "main")
+    hook = copy / ".git" / "hooks" / "pre-push"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\necho refused by the hook >&2\nexit 1\n")
+    hook.chmod(0o755)
+    (copy / "new.txt").write_text("x")
+    commit(copy, "feat: x")
+    with pytest.raises(GitError, match="refused by the hook"):
+        push(copy, "feat/x", own_hooks=True)
+    push(copy, "feat/x")
+
+
+@pytest.mark.parametrize(
+    ("url", "name"),
+    [
+        ("https://github.com/team/app.git", "team/app"),
+        ("https://user@github.com/team/app", "team/app"),
+        ("git@github.com:team/my.app.git", "team/my.app"),
+        ("ssh://git@github.com/team/app.git", "team/app"),
+        ("https://github.com.other.com/team/app.git", None),
+        ("https://other.com/github.com/team/app.git", None),
+        ("https://gitlab.com/team/app.git", None),
+    ],
+)
+def test_the_repository_comes_from_the_address(copy, url, name):
+    git(copy, "remote", "set-url", "origin", url)
+    if name:
+        assert github_name(copy) == name
+    else:
+        with pytest.raises(GitError, match="not a repository on GitHub"):
+            github_name(copy)
+
+
+def test_a_folder_without_a_branch_is_reported(copy):
+    assert current_branch(copy) == "main"
+    git(copy, "switch", "-q", "--detach")
+    with pytest.raises(GitError, match="not in a branch"):
+        current_branch(copy)

@@ -1,6 +1,6 @@
 # The bugfix workflow
 
-It fixes one bug in a Python project that already exists on GitHub, from a Linear card to the merge. First the bug has to appear in a test. Only then does someone fix it.
+It fixes one bug in a Python project that already exists on GitHub, from a card of the board to the merge. First the bug has to appear in a test. Only then does someone fix it.
 
 It studies the project and protects its old tests in the same way as [`add-feature`](../add_feature/README.md).
 
@@ -9,7 +9,7 @@ It studies the project and protects its old tests in the same way as [`add-featu
 🙋 is where it stops and waits for you.
 
 ```
- Linear card
+ Card
       ↓
  Study the project
    installs it and finds which checks pass today

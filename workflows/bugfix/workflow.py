@@ -9,13 +9,13 @@ from typing import Any
 from workflows.add_feature import workflow as add_feature
 from workflows.add_feature.existing_python import ExistingPython
 from workflows.add_feature.workflow import AddFeature
-from workflows.engine import git
+from workflows.engine import board_factory, git
 from workflows.engine.agent import AgentReply
+from workflows.engine.board import Board, Stage
 from workflows.engine.flow import Ask, Context, Done, Failed, Outcome, Redo, Step, Stop, Workflow
 from workflows.engine.github import GitHub
-from workflows.engine.linear import Linear, connect
 from workflows.new_feature import spec
-from workflows.new_feature.workflow import FINISHED, WAITING, WORKING, ask_agent, wrong_tests
+from workflows.new_feature.workflow import ask_agent, wrong_tests
 
 MAX_TRIES = 2
 """How often the agent tries to reproduce the bug again after the user gives more details."""
@@ -36,7 +36,7 @@ class Bugfix(AddFeature):
     _project: Project
 
     def workflow(self) -> Workflow:
-        return Workflow("bugfix", self._steps, add_feature.check)
+        return Workflow("bugfix", self._steps, add_feature.check, self._needs)
 
     def _steps(self, results: dict[str, Any]) -> list[Step]:
         return [
@@ -175,9 +175,9 @@ class Bugfix(AddFeature):
         tried = "\n\n".join(
             f"- {text.strip()}" for text in [*(item["subject"] for item in answers), reason]
         )
-        linear = self._linear()
-        linear.comment(
-            linear.card(context.card),
+        board = self._board()
+        board.comment(
+            board.card(context.card),
             context.run_id,
             "not-reproduced",
             f"The bug could not be reproduced. What was tried:\n\n{tried}",
@@ -188,7 +188,7 @@ class Bugfix(AddFeature):
         found = context.result("reproduce")
         answer = context.answer
         if answer is None:
-            self._move(context.card, WAITING)
+            self._move(context.card, Stage.WAITING)
             code = found["text"].removeprefix(self._header).strip()
             names = "\n".join(f"- `{name.split('::', 1)[1]}`" for name in found["failing"])
             return Ask(
@@ -205,7 +205,7 @@ class Bugfix(AddFeature):
             )
         if answer.choice == "stop":
             return Stop(answer.note or "Stopped when the bug was shown.")
-        self._move(context.card, WORKING)
+        self._move(context.card, Stage.WORKING)
         if answer.choice == "no":
             return Redo(answer.note or "The user says that this is not the bug of the report.")
         return Done()
@@ -251,7 +251,7 @@ class Bugfix(AddFeature):
         return Done(summary="The bug is gone, and what worked before still works.")
 
     def publish(self, context: Context) -> Outcome:
-        card = self._linear().card(context.card)
+        card = self._board().card(context.card)
         report = spec.parse(context.spec)
         work = context.result("fix")
         criteria = "\n".join(f"- [x] {i}. {text}" for i, text in enumerate(report.criteria, 1))
@@ -283,7 +283,7 @@ class Bugfix(AddFeature):
         return Failed(error) if error else Done(summary="The bug is gone after the merge.")
 
     def finish(self, context: Context) -> Outcome:
-        self._move(context.card, FINISHED)
+        self._move(context.card, Stage.FINISHED)
         totals = context.totals
         lines = [
             f"{context.card.upper()} is fixed: {context.result('publish')['url']}",
@@ -309,13 +309,13 @@ class Bugfix(AddFeature):
         return f"{self._skill(context, name)}\n\n# The approved report\n\n{context.spec}"
 
 
-def build(linear: Callable[[], Linear], github: GitHub, project: Project) -> Workflow:
-    """Create the workflow. `linear` opens the connection when a step needs it."""
-    return Bugfix(linear, github, project).workflow()
+def build(board: Callable[[], Board], github: GitHub, project: Project) -> Workflow:
+    """Create the workflow. `board` opens the connection when a step needs it."""
+    return Bugfix(board, github, project).workflow()
 
 
 def _branch(context: Context) -> str:
     return f"fix/{context.run_id}"
 
 
-WORKFLOW = build(connect, GitHub(), ExistingPython())
+WORKFLOW = build(board_factory.connect, GitHub(), ExistingPython())

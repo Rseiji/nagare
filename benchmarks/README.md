@@ -14,7 +14,7 @@ python3 scripts/nagare.py benchmark calculadora              # only one
 python3 scripts/nagare.py benchmark --times 3 --jobs 2       # three times each, two at the same time
 ```
 
-It uses your subscription. GitHub and Linear are fake, so nothing is created in your accounts, and nobody has to answer: an autopilot approves the spec, takes the recommended design and merges everything.
+It uses your subscription. GitHub and the board are fake, so nothing is created in your accounts, and nobody has to answer: an autopilot approves the spec, takes the recommended design and merges everything.
 
 ## The projects
 
@@ -56,7 +56,7 @@ Create a folder here with:
 - These projects are cleaner than real ones. A good result here does not promise the same there.
 - If Nagare is adjusted by looking only at these projects, it gets good only at them. Keep one or two outside this folder.
 - The repository is public, so a future model may have seen these specs and exams.
-- The autopilot never asks for changes and approves the spec without reading it. The chat, the interview, and the real GitHub and Linear are not tested.
+- The autopilot never asks for changes and approves the spec without reading it. The chat, the interview, and the real GitHub and board are not tested.
 - The exam looks at what the program does, and not at the quality of its code.
 - The exam can have a mistake. When it fails, look at the failed test before you blame Nagare.
 - Time depends on how many projects run together, and the cost is an estimate.

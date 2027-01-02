@@ -2,6 +2,7 @@
 
 import pytest
 
+from workflows.engine.board import Stage
 from workflows.engine.linear import Linear, LinearError
 
 STATES = [{"id": "s1", "name": "Todo"}, {"id": "s2", "name": "In Review"}]
@@ -69,13 +70,21 @@ class Actions:
         self.cards.append(new)
         return {"issue": {"id": new["id"], "identifier": new["identifier"]}}
 
+    def SearchEntities(self, queries, entityType):
+        if entityType == "Project":
+            team = {"id": "team-id", "key": "RSE"}
+            names = ["Nagare", "Nagare Benchmarks"]
+            return {"results": [{"id": name, "name": name, "leadTeam": team} for name in names]}
+        return {"results": self.cards}
+
     def UpdateIssue(self, issue, **changes):
         [found] = [item for item in self.cards if item["id"] == issue["id"]]
         if "state" in changes:
             [name] = [item["name"] for item in STATES if item["id"] == changes["state"]["id"]]
             found["status"] = name
-        if "description" in changes:
-            found["description"] = changes["description"]
+        for name in ("title", "description"):
+            if name in changes:
+                found[name] = changes[name]
         return {"issue": {"id": found["id"]}}
 
     def PostComment(self, target, body):
@@ -91,14 +100,22 @@ def actions():
 
 @pytest.fixture
 def linear(actions):
-    return Linear(actions)
+    return Linear(actions, {Stage.WAITING: "In Review"})
 
 
 def test_a_card_can_be_read_described_and_moved(linear):
     found = linear.card("RSE-1")
-    assert (found.state, found.description, found.project_id) == ("Todo", "", None)
+    assert (found.state, found.description, found.details["project"]) == ("Todo", "", None)
     assert linear.describe(found, "the spec").description == "the spec"
     assert linear.move(found, "In Review").state == "In Review"
+    assert linear.move(found, Stage.WAITING).state == "In Review"
+
+
+def test_an_edit_keeps_what_was_not_given(linear):
+    found = linear.edit(linear.card("RSE-1"), "New", None)
+    assert (found.title, found.description, found.state) == ("New", "", "Todo")
+    found = linear.edit(found, None, "Text")
+    assert (found.title, found.description) == ("New", "Text")
 
 
 def test_a_missing_card_is_reported(linear):
@@ -155,3 +172,13 @@ def test_an_old_comment_is_found_in_a_long_list(actions, linear):
     actions.comments[:0] = ["another"] * 120
     linear.comment(found, "rse-1-1", "ignored-1", "Ignored by the user.")
     assert len(actions.comments) == 121
+
+
+def test_a_card_is_created_once_in_its_project(actions, linear):
+    first = linear.create("Nagare", "Title", "Text")
+    assert linear.create("Nagare", "Title", "Text") == first
+    [created] = actions.created
+    assert (created["project"], created["team"]) == ({"id": "Nagare"}, {"id": "team-id"})
+    assert [item.code for item in linear.search("title")] == ["RSE-1", "RSE-2"]
+    with pytest.raises(LinearError, match="Nagare Benchmarks"):
+        linear.create("Naga", "Title", "Text")

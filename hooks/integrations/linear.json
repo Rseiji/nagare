@@ -2,10 +2,21 @@
   "schemaVersion": 1,
   "name": "linear",
   "title": "Linear",
-  "description": "Lê, cria e atualiza issues e comentários no Linear.",
+  "description": "Reads, creates and updates cards and comments in Linear.",
   "detect": {
     "type": "mcp",
-    "requiredTools": ["SearchEntities", "CreateIssue", "UpdateIssue"]
+    "server": "https://mcp.linear.app",
+    "requiredTools": [
+      "RetrieveEntities",
+      "QueryIssueActivity",
+      "BulkUpdateIssue"
+    ]
+  },
+  "terminal": {
+    "programs": [],
+    "addresses": [
+      "linear.app"
+    ]
   },
   "actions": {
     "read": [
@@ -17,24 +28,44 @@
       "ListProjects",
       "ListTeams",
       "ListIssueLabels",
-      "QueryIssueActivity"
+      "QueryIssueActivity",
+      "ListCycles",
+      "ListDocuments",
+      "ListProjectLabels",
+      "ListProjectUpdates",
+      "ListTeamMembers",
+      "ListUsers",
+      "QueryProjectActivity",
+      "SearchDocumentation"
     ],
     "write": [
       "CreateIssue",
       "UpdateIssue",
       "BulkUpdateIssue",
       "PostComment",
-      "EditComment"
+      "EditComment",
+      "ResolveComment",
+      "CreateProject",
+      "UpdateProject",
+      "CreateDocument",
+      "UpdateDocument",
+      "CreateIssueLabel",
+      "CreateProjectMilestone",
+      "UpdateProjectMilestone",
+      "CreateProjectUpdate"
     ],
     "delete": [
       "DeleteIssue",
-      "DeleteComment"
+      "DeleteComment",
+      "DeleteAttachment",
+      "DeleteDocument",
+      "DeleteIssueLabel",
+      "DeleteProject",
+      "DeleteProjectLabel",
+      "DeleteProjectMilestone",
+      "DeleteProjectUpdate",
+      "MergePullRequest",
+      "EnablePullRequestAutoMerge"
     ]
-  },
-  "defaults": {
-    "enabled": false,
-    "read": "allow",
-    "write": "ask",
-    "delete": "deny"
   }
 }

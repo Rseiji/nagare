@@ -1,6 +1,6 @@
 """Runs the new-feature workflow on small projects, and examines what it delivers.
 
-The agents, the checks and the sandbox are real. GitHub and Linear are fake, and an autopilot
+The agents, the checks and the sandbox are real. GitHub and the board are fake, and an autopilot
 takes the place of the user. It only exists here: it cannot be used with the real services.
 """
 
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks import exam
-from benchmarks.fakes import FakeGitHub, FakeLinear
+from benchmarks.fakes import FakeBoard, FakeGitHub
 from workflows.engine import flow, sandbox, state
 from workflows.engine.agent import Agent
 from workflows.engine.state import Run
@@ -115,9 +115,9 @@ def _state_in(folder: Path) -> Iterator[None]:
 def _run(project: Project, card: str, kept: Path, agent: Agent) -> dict[str, Any]:
     kept.mkdir()
     title = project.spec.splitlines()[0].removeprefix("# ")
-    linear = FakeLinear("", card, title)
+    board = FakeBoard("", card, title)
     github = FakeGitHub(kept)
-    workflow = new_feature.build(lambda: linear, github, PythonProject())
+    workflow = new_feature.build(lambda: board, github, PythonProject())
     workflow.check(project.spec, project.name)
     first = flow.first_step(workflow)
     run = state.create_run(workflow.name, card, project.spec, first, project.name)

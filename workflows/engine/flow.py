@@ -22,6 +22,7 @@ from workflows.engine.agent import (
     Level,
     Usage,
 )
+from workflows.engine.gate import NeedsApproval, approve
 from workflows.engine.roster import WITH_LEVELS, Member, Roster, load
 from workflows.engine.state import FINISHED, Run
 
@@ -270,6 +271,8 @@ class Workflow:
     """Receives the results so far, so a step can define the ones after it."""
     check: Callable[[str, str | None], None] = lambda spec, repository: None
     """Refuses a spec or a repository name before the run exists."""
+    needs: Callable[[], tuple[tuple[str, str], ...]] = tuple
+    """The service and the name of each action it uses outside, with the configuration of now."""
 
 
 @dataclass(frozen=True)
@@ -314,13 +317,19 @@ def advance(run: Run, workflow: Workflow, agent: Agent, roster: Roster | None = 
     run.save()
 
     try:
-        outcome = step.action(Context(run, step.name, agent, roster))
+        with approve(data.get("approved", [])):
+            outcome = step.action(Context(run, step.name, agent, roster))
         _check(outcome)
     except AgentPaused as error:
         outcome = Pause(str(error))
     except BudgetReached:
         data["running"] = False
         _ask_for_budget(run, step)
+        run.save()
+        return
+    except NeedsApproval as error:
+        data["running"] = False
+        _ask_for_access(run, step, error.name)
         run.save()
         return
     except Exception as error:
@@ -353,6 +362,8 @@ def answer(run: Run, workflow: Workflow, choice: str, note: str | None = None) -
         _stop(run, note or "Stopped by the user.")
     elif question["kind"] == "budget":
         data["budget_usd"] = spent(run) + BUDGET_USD
+    elif question["kind"] == "access":
+        data["approved"] = [*data.get("approved", []), question["action"]]
     else:
         steps = workflow.steps(data["results"])
         step = steps[_index(steps, data["step"])]
@@ -369,6 +380,8 @@ def _apply(run: Run, workflow: Workflow, steps: list[Step], step: Step, outcome:
         return
 
     data["answer"] = None
+    # An approval is only for the step that asked for it.
+    data["approved"] = []
     match outcome:
         case Done():
             data["results"][step.name] = outcome.data
@@ -442,6 +455,17 @@ def _ask_for_budget(run: Run, step: Step) -> None:
         f"of US$ {budget(run):.2f}, by estimate.",
         {"continue": f"Allow about US$ {BUDGET_USD:.2f} more", "stop": "End the run"},
     )
+
+
+def _ask_for_access(run: Run, step: Step, action: str) -> None:
+    _ask(
+        run,
+        step,
+        "access",
+        f"{step.title} wants to do this: {action}. Your rules say to ask you first.",
+        {"allow": "Allow this action in this step", "stop": "End the run"},
+    )
+    run.data["question"]["action"] = action
 
 
 def _stop(run: Run, reason: str) -> None:

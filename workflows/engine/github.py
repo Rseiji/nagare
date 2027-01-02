@@ -1,14 +1,34 @@
 """What the script does on GitHub, through the user's own `gh` login.
 
-Each action first looks for what it would create, so repeating it is safe. There
-is no way here to delete, to merge or to make a repository public.
+Each action first looks for what it would create, so repeating it is safe. The access
+rules of the user are checked before every call. There is no way here to delete, to
+merge or to make a repository public.
 """
 
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
+
+from workflows.engine import gate
+
+NEEDS = tuple(
+    ("github", action)
+    for action in (
+        "get_me",
+        "search_repositories",
+        "list_pull_requests",
+        "pull_request_read",
+        "create_pull_request",
+        "git_fetch",
+        "git_push",
+    )
+)
+"""What every workflow uses, also in git.py. The names are the ones of GitHub's MCP server."""
+
+CREATES = (("github", "create_repository"),)
 
 
 class GitHubError(Exception):
@@ -30,20 +50,32 @@ class PullRequest:
     state: Literal["open", "merged", "closed"]
 
 
+@dataclass(frozen=True)
+class Details:
+    """A pull request as a person wants to see it."""
+
+    title: str
+    body: str
+    checks: dict[str, str]
+    """The result of each check on GitHub, or where it is if it did not end."""
+
+
 class GitHub:
-    def __init__(self, program: str = "gh"):
+    def __init__(self, program: str = "gh", check: Callable[[str, str], None] = gate.check):
         self._program = program
+        self._check = check
 
     def create_repository(self, name: str, run_id: str) -> Repository:
         """Create a private repository, or return the one this run already created."""
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", name):
             raise GitHubError(f"'{name}' is not a valid repository name.")
-        owner = self._call("GET", "user")["login"]
+        owner = self._call("get_me", "GET", "user")["login"]
         # The description tells our repository from another one with the same name.
         description = f"Created by Nagare in the run {run_id}"
-        found = self._call("GET", f"repos/{owner}/{name}", missing_is_none=True)
+        found = self._read_repository(f"{owner}/{name}")
         if found is None:
             found = self._call(
+                "create_repository",
                 "POST",
                 "user/repos",
                 # The first commit gives the first pull request a base.
@@ -60,8 +92,8 @@ class GitHub:
         if not re.fullmatch(r"([A-Za-z0-9-]+/)?[A-Za-z0-9._][A-Za-z0-9._-]{0,99}", name):
             raise GitHubError(f"'{name}' is not a valid repository name.")
         if "/" not in name:
-            name = f"{self._call('GET', 'user')['login']}/{name}"
-        found = self._call("GET", f"repos/{name}", missing_is_none=True)
+            name = f"{self._call('get_me', 'GET', 'user')['login']}/{name}"
+        found = self._read_repository(name)
         if found is None:
             raise GitHubError(f"{name} was not found on GitHub, or you cannot see it.")
         if found.get("archived"):
@@ -77,26 +109,42 @@ class GitHub:
     ) -> PullRequest:
         """Open a pull request, or return the newest one of the branch, even if closed."""
         owner = repository.split("/")[0]
-        found = self._call("GET", f"repos/{repository}/pulls?state=all&head={owner}:{branch}")
+        pulls = f"repos/{repository}/pulls"
+        query = f"?state=all&head={owner}:{branch}"
+        found = self._call("list_pull_requests", "GET", pulls + query)
         if found:
             return _pull_request(max(found, key=lambda pull: pull["number"]))
         created = self._call(
+            "create_pull_request",
             "POST",
-            f"repos/{repository}/pulls",
+            pulls,
             {"title": title, "head": branch, "base": base, "body": body},
         )
         return _pull_request(created)
 
     def pull_request(self, repository: str, number: int) -> PullRequest:
-        return _pull_request(self._call("GET", f"repos/{repository}/pulls/{number}"))
+        path = f"repos/{repository}/pulls/{number}"
+        return _pull_request(self._call("pull_request_read", "GET", path))
+
+    def details(self, repository: str, number: int) -> Details:
+        data = self._call("pull_request_read", "GET", f"repos/{repository}/pulls/{number}")
+        path = f"repos/{repository}/commits/{data['head']['sha']}/check-runs?per_page=100"
+        found = self._call("pull_request_read", "GET", path)["check_runs"]
+        checks = {run["name"]: run["conclusion"] or run["status"] for run in found}
+        return Details(data["title"], data["body"] or "", checks)
+
+    def _read_repository(self, name: str) -> Any:
+        return self._call("search_repositories", "GET", f"repos/{name}", missing_is_none=True)
 
     def _call(
         self,
+        action: str,
         method: str,
         path: str,
         data: dict[str, Any] | None = None,
         missing_is_none: bool = False,
     ) -> Any:
+        self._check("github", action)
         arguments = [self._program, "api", "--method", method, path]
         if data is not None:
             arguments += ["--input", "-"]

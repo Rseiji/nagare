@@ -1,13 +1,13 @@
 # The new-feature workflow
 
-It builds one feature in a new repository, from a Linear card to the last merge. A script follows the steps in a fixed order. Agents only do the work inside a step, and you make the decisions.
+It builds one feature in a new repository, from a card of the board to the last merge. A script follows the steps in a fixed order. Agents only do the work inside a step, and you make the decisions.
 
 ## The flow
 
 🙋 is where it stops and waits for you.
 
 ```
- Linear card
+ Card
       ↓
  Spec ─────────────────── 🙋 you approve it
       ↓
@@ -17,7 +17,7 @@ It builds one feature in a new repository, from a Linear card to the last merge.
       ↓
  Pull request of the base 🙋 you merge it
       ↓
- Split into parts (each one is a subtask in Linear)
+ Split into parts (each one is a subtask in the board)
       ↓
  ┌─ For each part, one at a time ──────────────┐
  │  an agent writes the tests                  │
@@ -49,7 +49,7 @@ It builds one feature in a new repository, from a Linear card to the last merge.
 | Check the base | Script | Runs style, types and tests |
 | Review the base | You | The script opens the pull request, and you merge it |
 | Split the feature | Agent | Gives every criterion to exactly one part, and a level to each part |
-| Save the parts | Script | Creates a subtask in Linear for each part |
+| Save the parts | Script | Creates a subtask in the board for each part |
 | Tests of a part | Agent | Writes at least one test for each criterion of the part |
 | Build a part | Another agent | Builds it, without seeing those tests |
 | Check a part | Script | Runs style, types, all the tests and the criteria |
@@ -63,7 +63,7 @@ It builds one feature in a new repository, from a Linear card to the last merge.
 - **An agent is stuck:** it says why, and you answer with a note or end the run.
 - **The work goes beyond the spec:** you include it, ignore it or leave it for later, in a new card.
 - **You want changes in a pull request:** up to three rounds in each one.
-- **The card changed in Linear after you approved it:** the script asks before the next part. The agents only follow what you approved.
+- **The card changed in the board after you approved it:** the script asks before the next part. The agents only follow what you approved.
 - **Something interrupts it:** the run is saved, and continues from the step it was in.
 
 ## Limits
