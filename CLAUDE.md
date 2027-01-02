@@ -141,6 +141,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The image is an SVG, because Python alone cannot draw text in a PNG. Some programs do not show it.
 - The diagrams run with the Python of the machine where the chat is. On Windows, it may not be installed.
 - The size of the text in a diagram is an estimate, so a box can be wider than its text.
+- `nagare-rules-check` depends on `/doctor prompt-audit`, which belongs to Claude Code and can change in an update. Only the user can start it.
 - The weak points of `add-feature` and `bugfix` are in the README of each one. The benchmark does not cover them yet.
 - The weak points of the benchmark are in `benchmarks/README.md`.
 - The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.
