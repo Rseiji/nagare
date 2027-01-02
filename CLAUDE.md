@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is only the source. `nagare install` copies it to the configuration folder of the user's agent tool, such as `~/.claude`, and what is installed never depends on this repository. It is not a plugin.
 
-The project is in early development. The `new-feature` workflow is complete, from the card to Done, but it has not run on a real project yet. The GitHub and Linear actions were tried on the real services, but only one by one. Run these checks before you call a change done; GitHub runs the same ones:
+The project is in early development. The `new-feature` and `add-feature` workflows are complete, from the card to Done, but they have not run to the end on a real project yet. The GitHub and Linear actions were tried on the real services, but only one by one. Run these checks before you call a change done; GitHub runs the same ones:
 
 ```bash
 uv run ruff format --check .
@@ -18,7 +18,7 @@ NAGARE_REAL_AGENT=1 uv run pytest tests/test_claude_real.py
 
 When you change a skill, a prompt or the workflow, suggest a benchmark to the user, with `python3 scripts/nagare.py benchmark`. It uses the subscription, so do not run it without asking.
 
-The tests with the real Claude Code need Linux or WSL, with `bubblewrap` and `socat` installed. The tests in `tests/test_python_project.py` need `bubblewrap` too. GitHub skips them, so run them here when you change `sandbox.py` or `python_project.py`.
+The tests with the real Claude Code need Linux or WSL, with `bubblewrap` and `socat` installed. The tests in `tests/test_python_project.py` and `tests/test_existing_python.py` need `bubblewrap` too. GitHub skips them, so run them here when you change `sandbox.py`, `python_project.py` or `existing_python.py`.
 
 The engine uses only the Python 3.12 standard library. Ruff and pytest are for development.
 
@@ -54,6 +54,10 @@ nagare/
 └── workflows/
     ├── engine/               steps, limits, saved state, agent, sandbox, git, GitHub, MCP and Linear
     ├── example.py            small flow with a fake agent
+    ├── add_feature/          a feature in a Python project that already exists
+    │   ├── README.md         how it works, with a drawing of the flow
+    │   ├── workflow.py       what changes from new_feature
+    │   └── existing_python.py installs the project, and finds how to check it
     └── new_feature/          one folder for each workflow
         ├── README.md         how it works, with a drawing of the flow
         ├── workflow.py       the steps of a new feature in a new repository
@@ -110,6 +114,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The autopilot that answers in the place of the user lives only in `benchmarks/`, with the fake GitHub and Linear. Never connect it to the real ones.
 - The agents never see an exam of the benchmark. Do not mention one in a skill or in a prompt.
 - Each workflow has its own folder in `workflows/`, with a README that draws its flow. Update the README when you change its steps.
+- In `add_feature`, an old test or a setting only changes after the user sees the difference and accepts it. The approval is for that exact change.
+- `add_feature` inherits from `NewFeature`. Change a shared step there, and keep here only what is different.
 - There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script.
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
 - There is one adapter per agent tool, in Python, in `adapters/`.
@@ -125,6 +131,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The installation rewrites the whole settings file to add its rule. A change that another program makes in the same instant can be lost.
 - On Windows the program still runs in WSL, so the skills installed there stop working if the distribution is renamed or removed.
 - The fake agent proves the engine, not the quality of the skills. The benchmark tries them, but only on small and clean projects, and its results vary.
+- The weak points of `add-feature` are in `workflows/add_feature/README.md`. The benchmark does not cover it yet.
 - The weak points of the benchmark are in `benchmarks/README.md`.
 - The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.
 - The sections of a spec are recognized by their order. Swapped sections pass the check.

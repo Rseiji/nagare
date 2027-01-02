@@ -20,6 +20,7 @@ class Repository:
     full_name: str
     clone_url: str
     default_branch: str
+    private: bool = True
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,23 @@ class GitHub:
         if not found["private"]:
             raise GitHubError(f"{found['full_name']} is public. The script only uses private ones.")
         return Repository(found["full_name"], found["clone_url"], found["default_branch"])
+
+    def find_repository(self, name: str) -> Repository:
+        """Find a repository where the user can write. Without an owner, it is the user's own."""
+        if not re.fullmatch(r"([A-Za-z0-9-]+/)?[A-Za-z0-9._][A-Za-z0-9._-]{0,99}", name):
+            raise GitHubError(f"'{name}' is not a valid repository name.")
+        if "/" not in name:
+            name = f"{self._call('GET', 'user')['login']}/{name}"
+        found = self._call("GET", f"repos/{name}", missing_is_none=True)
+        if found is None:
+            raise GitHubError(f"{name} was not found on GitHub, or you cannot see it.")
+        if found.get("archived"):
+            raise GitHubError(f"{found['full_name']} is archived, so nothing can be sent to it.")
+        if not found.get("permissions", {}).get("push"):
+            raise GitHubError(f"You cannot write to {found['full_name']}.")
+        return Repository(
+            found["full_name"], found["clone_url"], found["default_branch"], found["private"]
+        )
 
     def open_pull_request(
         self, repository: str, branch: str, base: str, title: str, body: str

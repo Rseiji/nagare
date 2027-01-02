@@ -125,7 +125,10 @@ def check(text: str, repository: str | None) -> None:
 
 
 class NewFeature:
-    """The steps, in order. Each one checks what exists before it creates something."""
+    """The steps, in order. Each one checks what exists before it creates something.
+
+    The workflow for a project that already exists changes some of them, in `add_feature`.
+    """
 
     def __init__(self, linear: Callable[[], Linear], github: GitHub, project: Project):
         self._linear = linear
@@ -136,8 +139,15 @@ class NewFeature:
         return Workflow("new-feature", self._steps, check)
 
     def _steps(self, results: dict[str, Any]) -> list[Step]:
-        steps = [
+        return [
             Step("read-card", "Read the card", "the script checks the card", self.read_card),
+            *self._steps_to_design(),
+            *self._steps_of_base(),
+            *self._steps_to_build(results),
+        ]
+
+    def _steps_to_design(self) -> list[Step]:
+        return [
             Step(
                 "approve-spec",
                 "Approve the spec",
@@ -170,6 +180,10 @@ class NewFeature:
                 "the script writes your choice in the card",
                 self.publish_design,
             ),
+        ]
+
+    def _steps_of_base(self) -> list[Step]:
+        return [
             Step(
                 "create-repository",
                 "Create the repository",
@@ -197,6 +211,10 @@ class NewFeature:
                 self.merge_base,
                 corrected_by="base",
             ),
+        ]
+
+    def _steps_to_build(self, results: dict[str, Any]) -> list[Step]:
+        steps = [
             Step(
                 "split",
                 "Split the feature",
@@ -279,13 +297,17 @@ class NewFeature:
         if context.answer is None:
             return Ask(
                 f"Do you approve this spec for {context.card.upper()}?\n"
-                f"The code will go to a new private repository called {context.repository}.\n\n"
+                f"{self._place(context)}\n\n"
                 f"{context.spec.strip()}",
                 {"approve": "Write it in the card and start", "reject": "End the run"},
             )
         if context.answer.choice == "reject":
             return Stop(context.answer.note or "The spec was rejected.")
         return Done()
+
+    def _place(self, context: Context) -> str:
+        """Where the code goes, for the user to approve."""
+        return f"The code will go to a new private repository called {context.repository}."
 
     def publish_spec(self, context: Context) -> Outcome:
         original = context.result("read-card")["original"]
@@ -296,8 +318,9 @@ class NewFeature:
         return Done()
 
     def design(self, context: Context) -> Outcome:
-        prompt = f"{skill('nagare-design')}\n\n# The approved spec\n\n{context.spec}"
-        reply = _ask_agent(context, prompt, "complex", "design", data_schema=DESIGN_SCHEMA)
+        prompt = f"{self._skill(context, 'nagare-design')}\n\n# The approved spec\n\n{context.spec}"
+        folder = self._design_folder(context)
+        reply = _ask_agent(context, prompt, "complex", folder, data_schema=DESIGN_SCHEMA)
         if not isinstance(reply, AgentReply):
             return reply
         if len(reply.data["options"]) != 2 or reply.data["recommended"] not in (1, 2):
@@ -307,6 +330,10 @@ class NewFeature:
         if bad:
             return Failed(f"These are not plain package names, as PyPI writes them: {bad}.")
         return Done(reply.data)
+
+    def _design_folder(self, context: Context) -> str:
+        """What the agent sees while it designs. A new project has nothing to see."""
+        return "design"
 
     def choose_design(self, context: Context) -> Outcome:
         proposal = context.result("design")
@@ -347,7 +374,7 @@ class NewFeature:
 
     def base(self, context: Context) -> Outcome:
         self._start_branch(context, _base_branch(context))
-        prompt = _task(context, "nagare-base")
+        prompt = self._task(context, "nagare-base")
         reply = self._ask_to_edit(context, prompt, "medium")
         if not isinstance(reply, AgentReply):
             return reply
@@ -372,8 +399,8 @@ class NewFeature:
     # The parts.
 
     def split(self, context: Context) -> Outcome:
-        prompt = _task(context, "nagare-split")
-        self._start_branch(context, _base_branch(context))
+        prompt = self._task(context, "nagare-split")
+        self._show_base(context)
         reply = _ask_agent(context, prompt, "complex", "project", data_schema=SPLIT_SCHEMA)
         if not isinstance(reply, AgentReply):
             return reply
@@ -386,6 +413,9 @@ class NewFeature:
             for number, part in enumerate(parts, start=1)
         ]
         return Done({"parts": parts}, "The parts:\n      " + "\n      ".join(lines))
+
+    def _show_base(self, context: Context) -> None:
+        self._start_branch(context, _base_branch(context))
 
     def publish_parts(self, context: Context) -> Outcome:
         linear = self._linear()
@@ -420,12 +450,16 @@ class NewFeature:
         linear.move(feature, WORKING)
         linear.move(linear.card(_part_card(context, number)["code"]), WORKING)
         self._start_branch(context, _part_branch(context, number))
-        return Done()
+        return Done(self._prepare_part(context))
+
+    def _prepare_part(self, context: Context) -> dict[str, Any]:
+        """What is left to do in the branch of a part before the agents work in it."""
+        return {}
 
     def write_tests(self, number: int, context: Context) -> Outcome:
         """The agent works on another copy, and only its file of tests is kept."""
         part = _part(context, number)
-        file = _tests_file(number)
+        file = self._tests_file(context, number)
         copy = context.folder(f"tests-{number}")
         shutil.rmtree(copy)
         project = context.folder("project")
@@ -434,7 +468,7 @@ class NewFeature:
             shutil.copy2(project / name, copy / name, follow_symlinks=False)
         numbers = ", ".join(str(criterion) for criterion in sorted(part["criteria"]))
         prompt = (
-            f"{_task(context, 'nagare-acceptance')}\n\n{_part_text(context, number)}\n\n"
+            f"{self._task(context, 'nagare-acceptance')}\n\n{_part_text(context, number)}\n\n"
             f"Write the tests of the criteria {numbers} in `{file}`."
         )
         reply = _ask_agent(context, prompt, "medium", copy.name, can_edit=True)
@@ -443,7 +477,11 @@ class NewFeature:
         path = copy / file
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         error = _wrong_tests(text, part["criteria"])
-        return Failed(f"{file}: {error}") if error else Done({"text": text}, reply.summary)
+        return (
+            Failed(f"{file}: {error}")
+            if error
+            else Done({"text": self._header + text}, reply.summary)
+        )
 
     def build_part(self, number: int, context: Context) -> Outcome:
         answer = context.answer
@@ -454,7 +492,7 @@ class NewFeature:
                 change = _describe_decision(context.decisions[-1])
                 return Redo(f"The user accepted a change: {change}", f"part-{number}-tests")
         self._start_branch(context, _part_branch(context, number))
-        prompt = f"{_task(context, 'nagare-implement')}\n\n{_part_text(context, number)}"
+        prompt = f"{self._task(context, 'nagare-implement')}\n\n{_part_text(context, number)}"
         reply = self._ask_to_edit(context, prompt, _part(context, number)["level"], building=True)
         if not isinstance(reply, AgentReply):
             return reply
@@ -462,14 +500,14 @@ class NewFeature:
 
     def check_part(self, number: int, context: Context) -> Outcome:
         tests = context.result(f"part-{number}-tests")["text"]
-        error = self._check(context, {_tests_file(number): tests})
+        error = self._check(context, {self._tests_file(context, number): tests})
         if error:
             return Failed(error)
         return Done(summary="Style, types, tests and the criteria of this part passed.")
 
     def publish_part(self, number: int, context: Context) -> Outcome:
         part = _part(context, number)
-        path = context.folder("project") / _tests_file(number)
+        path = context.folder("project") / self._tests_file(context, number)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(context.result(f"part-{number}-tests")["text"], encoding="utf-8")
         card = _part_card(context, number)
@@ -480,11 +518,19 @@ class NewFeature:
             f"Part {number} of {len(context.result('split')['parts'])} of the feature, from "
             f"[{card['code']}]({card['url']}).\n\n{part['description']}\n\n"
             f"## Acceptance criteria\n\n" + "\n".join(lines) + "\n\n"
-            "The script checked style, types, tests and these criteria. Another agent wrote their "
-            f"tests from the spec, in `{_tests_file(number)}`, before the code.\n\n"
+            f"The script checked {self._checked(context)} and these criteria. Another agent wrote "
+            f"their tests from the spec, in `{self._tests_file(context, number)}`, before the code."
+            f"\n\n{self._notes_of_part(context, number)}"
             f"## Notes of the agent, not checked\n\n{notes}\n"
         )
         return self._publish(context, _part_branch(context, number), f"feat: {part['title']}", body)
+
+    def _checked(self, context: Context) -> str:
+        return "style, types, tests"
+
+    def _notes_of_part(self, context: Context, number: int) -> str:
+        """What else the pull request of a part must say."""
+        return ""
 
     def merge_part(self, number: int, context: Context) -> Outcome:
         published = context.result(f"part-{number}-publish")
@@ -495,9 +541,9 @@ class NewFeature:
     def final_check(self, context: Context) -> Outcome:
         """Check what is on GitHub now. If it fails, the user fixes it there and tries again."""
         folder = context.folder("project")
-        git.open_base(folder, context.result("create-repository")["main"])
+        git.open_base(folder, self._repository(context)["main"])
         count = len(context.result("split")["parts"])
-        files = [_tests_file(number) for number in range(1, count + 1)]
+        files = [self._tests_file(context, number) for number in range(1, count + 1)]
         missing = [file for file in files if not (folder / file).is_file()]
         if missing:
             return Failed(f"These acceptance tests are not in the project: {', '.join(missing)}.")
@@ -513,7 +559,7 @@ class NewFeature:
         later = sum(decision["choice"] == "later" for decision in context.decisions)
         lines = [
             f"{context.card.upper()} is done: https://github.com/"
-            f"{context.result('create-repository')['name']}",
+            f"{self._repository(context)['name']}",
             f"Parts merged: {len(context.result('split')['parts'])}",
             f"Time, with the waiting: {totals['hours']:.1f} hours",
             f"Agents: {totals['calls']} calls, about US$ {totals['cost_usd']:.2f}",
@@ -524,6 +570,31 @@ class NewFeature:
         return Done(summary="\n      ".join(lines))
 
     # What several steps share.
+
+    _header = ""
+    """Goes before the acceptance tests that an agent wrote."""
+
+    def _repository(self, context: Context) -> dict[str, Any]:
+        """Its full name and its main branch."""
+        return context.result("create-repository")
+
+    def _tests_file(self, context: Context, number: int) -> str:
+        return f"tests/acceptance/test_part_{number}.py"
+
+    def _skill(self, context: Context, name: str) -> str:
+        return skill(name)
+
+    def _task(self, context: Context, name: str) -> str:
+        """What every agent after the design receives."""
+        text = f"{self._skill(context, name)}\n\n# The approved spec\n\n{context.spec}\n\n"
+        lines = [
+            f"- {DECISIONS[decision['choice']]}: {_describe_decision(decision)}"
+            for decision in context.decisions
+            if decision["choice"] in DECISIONS
+        ]
+        if lines:
+            text += "# What the user decided during the work\n\n" + "\n".join(lines) + "\n\n"
+        return text + _design(context)
 
     def _record_decision(self, context: Context, number: int) -> None:
         """Write in Linear what the user decided about work outside the plan."""
@@ -543,8 +614,7 @@ class NewFeature:
         linear.move(linear.card(_part_card(context, number)["code"]), WORKING)
 
     def _start_branch(self, context: Context, branch: str) -> None:
-        main = context.result("create-repository")["main"]
-        git.start_branch(context.folder("project"), branch, main)
+        git.start_branch(context.folder("project"), branch, self._repository(context)["main"])
 
     def _ask_to_edit(
         self, context: Context, prompt: str, level: Level, building: bool = False
@@ -570,7 +640,7 @@ class NewFeature:
         folder = context.folder("project")
         git.commit(folder, title)
         git.push(folder, branch)
-        repository = context.result("create-repository")
+        repository = self._repository(context)
         pull = self._github.open_pull_request(
             repository["name"], branch, repository["main"], title, body
         )
@@ -583,7 +653,7 @@ class NewFeature:
         answer = context.answer
         if answer and answer.choice == "stop":
             return Stop(answer.note or "Stopped during the review.")
-        name = context.result("create-repository")["name"]
+        name = self._repository(context)["name"]
         pull = self._github.pull_request(name, published["number"])
         if pull.state == "merged":
             self._move(context.card, WORKING)
@@ -614,19 +684,6 @@ def _design(context: Context) -> str:
     return spec.design_text(context.result("choose-design"))
 
 
-def _task(context: Context, name: str) -> str:
-    """What every agent after the design receives."""
-    text = f"{skill(name)}\n\n# The approved spec\n\n{context.spec}\n\n"
-    if context.decisions:
-        lines = [
-            f"- {DECISIONS[decision['choice']]}: {_describe_decision(decision)}"
-            for decision in context.decisions
-            if decision["choice"] in DECISIONS
-        ]
-        text += "# What the user decided during the work\n\n" + "\n".join(lines) + "\n\n"
-    return text + _design(context)
-
-
 def _describe_decision(decision: dict[str, Any]) -> str:
     text = " ".join(decision["subject"].split())
     return f"{text} (note of the user: {decision['note']})" if decision["note"] else text
@@ -651,10 +708,6 @@ def _part_card(context: Context, number: int) -> dict[str, str]:
 
 def _part_branch(context: Context, number: int) -> str:
     return f"feat/{_part_card(context, number)['code'].lower()}-part-{number}"
-
-
-def _tests_file(number: int) -> str:
-    return f"tests/acceptance/test_part_{number}.py"
 
 
 def _part_text(context: Context, number: int) -> str:

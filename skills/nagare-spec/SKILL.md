@@ -14,6 +14,7 @@ Read the card first and do not ask what it already answers. Ask only what change
 - what bothers the user today, and who will use the feature;
 - what it does, with one real example of input and output;
 - what stays out;
+- if the project already exists, what works today and has to change, and what must stay the same;
 - which technology is already decided, and any limit such as cost, speed or privacy.
 
 Do not fill a gap with a guess. If the user has no opinion, suggest something, and write it in the spec as decided only after they agree.

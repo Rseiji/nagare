@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a local setup where coding agents take a feature from an approved spec to reviewed pull requests, within limits you define.
 
-**Status:** early development. The workflow for a new feature is complete, from a Linear card to the last merge, but it has not been proved on a real project yet.
+**Status:** early development. The workflows for a feature, in a new repository or in a Python project that already exists, are complete from a Linear card to the last merge, but they have not been proved on a real project yet.
 
 ## Why "Nagare"
 
@@ -36,7 +36,7 @@ nagare update --from ~/nagare
 
 If you use WSL and open Claude Code on Windows, such as in the desktop app, add `--windows` to the installation. Updates remember it. The skills also go to the `.claude` of your Windows user, and the program keeps running in WSL.
 
-It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. Run `nagare login` once to connect it to Linear, in the browser.
+It needs Python 3.12 on Linux or WSL. The workflows also need Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. Run `nagare login` once to connect it to Linear, in the browser.
 
 ### The commands
 
@@ -72,6 +72,8 @@ nagare run                                # stops with a pull request
 nagare answer rse-30-1 merged             # after you merged it on GitHub
 ```
 
+For a project that is already on GitHub, use `--workflow add-feature` and its name in `--repository`.
+
 `rse-30-1` is the first run of the card RSE-30. When there is a question, `nagare status rse-30-1` shows the answers you can give. To ask for something different, add a note, such as `nagare answer rse-30-1 redo --note "No database"` for other designs, or `changes --note "..."` for a pull request.
 
 To see how it works without spending tokens, use the example, with a fake agent:
@@ -97,6 +99,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-design`](skills/nagare-design/SKILL.md): how an agent proposes two designs. Adapted from pstack, under the MIT License.
 - [`skills/nagare-base`](skills/nagare-base/SKILL.md) and [`skills/nagare-split`](skills/nagare-split/SKILL.md): how agents set up the project and split the feature. The second is adapted from pstack.
 - [`skills/nagare-acceptance`](skills/nagare-acceptance/SKILL.md) and [`skills/nagare-implement`](skills/nagare-implement/SKILL.md): how one agent writes the tests of a part, and another builds it. The second is adapted from pstack.
+- [`skills/nagare-existing`](skills/nagare-existing/SKILL.md): what every agent also receives when the project already exists.
 - [`skills/nagare-update`](skills/nagare-update/SKILL.md): how the chat updates Nagare when you ask.
 
 The hooks come after the workflow. Their first files are already here:
@@ -107,7 +110,12 @@ The hooks come after the workflow. Their first files are already here:
 
 ## Using Nagare
 
-The first workflow builds a new feature in a new repository. [Its own page](workflows/new_feature/README.md) has a drawing of the flow, who does each step and the limits. After the installation, open Claude Code in any folder and ask to build a feature with Nagare. This is what happens:
+There are two workflows, each with its own page and a drawing of the flow:
+
+- [`new-feature`](workflows/new_feature/README.md) builds a feature in a new repository.
+- [`add-feature`](workflows/add_feature/README.md) adds a feature to a Python project that already exists. It studies the project first, skips the base, and asks you before an old test changes.
+
+After the installation, open Claude Code in any folder and ask to build a feature with Nagare. This is what happens in `new-feature`:
 
 1. **Ask:** describe the feature in the chat, starting from a Linear card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.

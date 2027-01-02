@@ -21,7 +21,7 @@ Propose two different designs for the spec below. A person will choose one. Do n
 
 ## Rules
 
-- The project is in Python and starts from an empty repository.
+- The project is in Python. Unless the end of these instructions says that it already exists, it starts from an empty repository.
 - Keep to the spec. Do not add features, settings or layers for a future need.
 - Prefer the standard library. List every other library, because nothing outside the list can be installed later.
 - For each module, give the file or package name and say what it is responsible for, with its main functions and what they receive and return.
