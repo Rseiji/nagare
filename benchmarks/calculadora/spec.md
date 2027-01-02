@@ -14,10 +14,10 @@ Potência, funções, variáveis, histórico e modo interativo.
 ## Critérios de aceite
 1. `python calc.py "2 + 3 * 4"` mostra `14`, e `python calc.py "10 - 4 - 3"` mostra `3`: multiplicação e divisão vêm antes, e operadores iguais vão da esquerda para a direita.
 2. `python calc.py "(2 + 3) * 4"` mostra `20`.
-3. `python calc.py "-3 + 5"` mostra `2`, e `python calc.py "2 * -(1 + 2)"` mostra `-6`.
+3. `python calc.py "-3 + 5"` mostra `2`, e `python calc.py "2 * -(1 + 2)"` mostra `-6`. Só vale um sinal de menos antes de cada número ou parêntese: `"5 - -2"` mostra `7`, e `"--3"` é uma conta inválida.
 4. Um resultado inteiro aparece sem casas decimais: `"6 / 2"` mostra `3`. Os outros são arredondados para no máximo 6 casas, sem zeros no fim: `"1 / 3"` mostra `0.333333` e `"0.1 + 0.2"` mostra `0.3`.
 5. Em uma divisão por zero, como `"1 / 0"`, mostra `erro: divisão por zero` na saída de erro, nada na saída normal, e termina com código 1.
-6. Em uma conta inválida, como `"2 +"`, `"2 $ 3"`, `"(1"` ou `""`, mostra `erro: conta inválida` na saída de erro, nada na saída normal, e termina com código 1.
+6. Em uma conta inválida, como `"2 +"`, `"2 $ 3"`, `"(1"` ou `""`, mostra `erro: conta inválida` na saída de erro, nada na saída normal, e termina com código 1. Isso vale também se ela tiver uma divisão por zero, como `"1 / 0 +"`.
 7. Sem nenhum argumento, mostra `uso: python calc.py "<conta>"` na saída de erro e termina com código 2.
 
 ## Tecnologia e limites

@@ -1,6 +1,7 @@
 """The reference. It uses no library, because the exam only sees what goes through HTTP."""
 
 import json
+import re
 import secrets
 import string
 import sys
@@ -44,7 +45,7 @@ class Handler(BaseHTTPRequestHandler):
             url = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["url"]
         except (ValueError, KeyError, TypeError):
             url = None
-        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+        if not isinstance(url, str) or not re.fullmatch("https?://[!-~]*", url):
             return self.reply(400, {"erro": "url inválida"})
         for code, link in LINKS.items():
             if link["url"] == url:

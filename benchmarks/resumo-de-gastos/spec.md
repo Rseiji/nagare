@@ -25,12 +25,12 @@ total: 1.122,00
 Gráficos, várias moedas, mudar o arquivo e juntar arquivos.
 
 ## Critérios de aceite
-1. Mostra uma linha por categoria, do maior total para o menor, e por último a linha `total: ` com a soma. Totais iguais ficam em ordem alfabética.
+1. Mostra uma linha por categoria, do maior total para o menor, e por último a linha `total: ` com a soma. Totais iguais ficam em ordem alfabética, e um acento não muda essa ordem: `água` vem antes de `bar`.
 2. Os totais aparecem com duas casas, vírgula nos centavos e ponto nos milhares, como `1.234,50`.
 3. Categorias que só diferem por maiúsculas, ou por espaços no começo e no fim, são a mesma, e aparecem em minúsculas.
 4. Uma categoria vazia, ou só com espaços, aparece como `sem categoria`.
 5. Um valor negativo, como `-20,00`, é um estorno e diminui o total da categoria.
-6. Uma linha é ignorada se a data não existir ou não estiver como AAAA-MM-DD, ou se o valor não for um número. Nesse caso, a última linha da saída, depois do total, é `linhas ignoradas: ` com a quantidade. Sem linhas ignoradas, ela não aparece. Linhas em branco não contam.
+6. Uma linha é ignorada se não tiver exatamente quatro colunas, se a data não existir ou não estiver como AAAA-MM-DD, ou se o valor não for um número. Nesse caso, a última linha da saída, depois do total, é `linhas ignoradas: ` com a quantidade. Sem linhas ignoradas, ela não aparece. Linhas em branco, ou só com espaços, não contam. Em um número, a vírgula só vem antes dos centavos, com uma ou duas casas, e o ponto só separa os milhares: `1.234,50` é um número, e `12.50` não é.
 7. `python gastos.py gastos.csv --mes 2026-03` soma só os gastos daquele mês. As linhas ignoradas continuam sendo contadas no arquivo inteiro.
 8. Se não houver nenhum gasto para somar, mostra só `Nenhum gasto.`
 9. Se o arquivo não existir, mostra `erro: arquivo não encontrado` na saída de erro e termina com código 1.

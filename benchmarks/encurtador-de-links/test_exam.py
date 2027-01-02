@@ -89,6 +89,12 @@ def test_an_invalid_url(api, body):
     assert api("POST", "/links", body) == (400, {"erro": "url inválida"}, None)
 
 
+@pytest.mark.parametrize("url", ["http://a.com/b c", "http://a.com/pão", "http://a.com/b "])
+def test_a_space_or_an_accent(api, url):
+    assert api.shorten(url) == (400, {"erro": "url inválida"}, None)
+    assert api.shorten("http://a.com/b%20c")[0] == 201
+
+
 def test_redirect(api):
     code = api.shorten(URL)[1]["codigo"]
     assert api("GET", f"/{code}")[::2] == (302, URL)

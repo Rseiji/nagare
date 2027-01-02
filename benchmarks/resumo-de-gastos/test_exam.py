@@ -29,6 +29,11 @@ def test_order_by_total_and_then_by_name(total):
     assert total(text) == ["bar: 10,00", "casa: 10,00", "lazer: 9,00", "total: 29,00"]
 
 
+def test_an_accent_does_not_change_the_order(total):
+    text = "2026-01-01,a,bar,10\n2026-01-01,b,água,10\n"
+    assert total(text) == ["água: 10,00", "bar: 10,00", "total: 20,00"]
+
+
 def test_the_order_uses_numbers_and_not_text(total):
     text = "2026-01-01,a,casa,9\n2026-01-01,b,lazer,1000\n"
     assert total(text) == ["lazer: 1.000,00", "casa: 9,00", "total: 1.009,00"]
@@ -62,8 +67,18 @@ def test_ignored_lines(total):
     assert total(text) == ["casa: 5,00", "total: 5,00", "linhas ignoradas: 4"]
 
 
+def test_lines_without_four_columns(total):
+    text = "2026-01-01,a,casa,5\n2026-01-01,b,casa\n2026-01-01,c,casa,9,5\nabc\n"
+    assert total(text) == ["casa: 5,00", "total: 5,00", "linhas ignoradas: 3"]
+
+
+def test_a_dot_does_not_separate_the_cents(total):
+    text = "2026-01-01,a,casa,5\n2026-01-01,b,casa,12.50\n"
+    assert total(text) == ["casa: 5,00", "total: 5,00", "linhas ignoradas: 1"]
+
+
 def test_blank_lines_are_not_ignored_lines(total):
-    assert total("\n2026-01-01,a,casa,5\n\n") == ["casa: 5,00", "total: 5,00"]
+    assert total("\n2026-01-01,a,casa,5\n  \n\n") == ["casa: 5,00", "total: 5,00"]
 
 
 def test_one_month(total):

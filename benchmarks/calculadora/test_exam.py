@@ -52,5 +52,15 @@ def test_invalid_sum(tmp_path, sum_):
     assert run(tmp_path, "calc.py", sum_) == (1, "", "erro: conta inválida")
 
 
+@pytest.mark.parametrize("sum_", ["1 / 0 +", "1 / 0 )", "(1 / 0"])
+def test_an_invalid_sum_that_divides_by_zero(tmp_path, sum_):
+    assert run(tmp_path, "calc.py", sum_) == (1, "", "erro: conta inválida")
+
+
+@pytest.mark.parametrize("sum_", ["--3", "5 - --2", "--(1 + 2)"])
+def test_two_minus_signs(tmp_path, sum_):
+    assert run(tmp_path, "calc.py", sum_) == (1, "", "erro: conta inválida")
+
+
 def test_no_argument(tmp_path):
     assert run(tmp_path, "calc.py") == (2, "", 'uso: python calc.py "<conta>"')

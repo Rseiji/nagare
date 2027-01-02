@@ -6,6 +6,7 @@ from fractions import Fraction
 class Parser:
     def __init__(self, text):
         self.tokens = re.findall(r"\d+(?:\.\d+)?|\S", text)
+        self.by_zero = False
 
     def peek(self):
         return self.tokens[0] if self.tokens else None
@@ -14,6 +15,8 @@ class Parser:
         value = self.sum()
         if self.tokens:
             raise ValueError
+        if self.by_zero:
+            raise ZeroDivisionError
         return value
 
     def sum(self):
@@ -28,13 +31,15 @@ class Parser:
         while self.peek() in ("*", "/"):
             if self.tokens.pop(0) == "*":
                 value *= self.factor()
+            elif divisor := self.factor():
+                value /= divisor
             else:
-                value /= self.factor()
+                self.by_zero = True
         return value
 
     def factor(self):
         token = self.tokens.pop(0) if self.tokens else ""
-        if token == "-":
+        if token == "-" and self.peek() != "-":
             return -self.factor()
         if token == "(":
             value = self.sum()
