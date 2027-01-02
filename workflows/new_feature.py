@@ -27,7 +27,9 @@ from workflows.engine.github import GitHub, PullRequest
 from workflows.engine.linear import Linear, connect
 from workflows.python_project import PythonProject, bad_library
 
-SKILLS = Path(__file__).resolve().parent.parent / "skills"
+ROOT = Path(__file__).resolve().parent.parent
+# In the repository the skills are beside the workflows. Installed, they are in the folder above.
+SKILLS = next(path for path in (ROOT / "skills", ROOT.parent / "skills") if path.is_dir())
 
 WORKING = "In Progress"
 WAITING = "In Review"

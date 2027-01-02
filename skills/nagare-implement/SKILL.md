@@ -1,6 +1,7 @@
 ---
 name: nagare-implement
 description: Implements one part of a feature. The Nagare script gives this text to an agent; do not use it in the chat.
+disable-model-invocation: true
 ---
 
 # Implement one part

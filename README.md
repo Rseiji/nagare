@@ -20,7 +20,19 @@ It also describes the intent: work moves through a fixed sequence of steps. A sc
 
 ## Entry points
 
-The command is `scripts/nagare.py`. It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. Run `scripts/nagare.py login` once to connect it to Linear in the browser. To see the engine without any of that, and without spending tokens, run the example:
+This repository is only the source. Install it on your machine, and it works in any folder:
+
+```bash
+python3 scripts/install.py
+```
+
+It copies the skills to `~/.claude/skills` and the program to `~/.claude/nagare`, and adds to `~/.claude/settings.json` the rule that asks for your click before an answer is recorded. What you already have there stays, and your own changes to Nagare's files go to a backup in `~/.claude/nagare/backups`. Nothing installed depends on this repository, so you can move it or delete it. To update, run the same command again with a newer version.
+
+If you use WSL and open Claude Code on Windows, such as in the desktop app, add `--windows`. The skills also go to the `.claude` of your Windows user, and the program keeps running in WSL.
+
+It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. The installation shows the command that connects it to Linear, in the browser.
+
+The command is `scripts/nagare.py`, here or in `~/.claude/nagare`. To see the engine without spending tokens, run the example:
 
 ```bash
 echo "Say hello." > /tmp/spec.md
@@ -32,6 +44,7 @@ python3 scripts/nagare.py run
 
 | Command | What it does |
 | :- | :- |
+| `login` | Connects Nagare to Linear, in the browser |
 | `start` | Creates a run from a card code and a spec |
 | `next` | Runs one step and stops |
 | `run` | Runs steps until the end or until you are needed |
@@ -52,9 +65,9 @@ The hooks come after the workflow. Their first files are already here:
 - [`hooks/template.json`](hooks/template.json): the starting point for a new integration.
 - [`config/claude-code.settings.example.json`](config/claude-code.settings.example.json): the hooks those permissions become in Claude Code. It has not been tested, so do not replace your own settings file with it.
 
-## Using the repository
+## Using Nagare
 
-The first workflow builds a new feature in a new repository. Open Claude Code in this folder and ask to build a feature with Nagare. This is what happens:
+The first workflow builds a new feature in a new repository. After the installation, open Claude Code in any folder and ask to build a feature with Nagare. This is what happens:
 
 1. **Ask:** describe the feature in the chat, starting from a Linear card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.

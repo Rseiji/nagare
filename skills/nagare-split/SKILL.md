@@ -1,6 +1,7 @@
 ---
 name: nagare-split
 description: Splits an approved spec into small parts, one pull request each. The Nagare script gives this text to an agent; do not use it in the chat.
+disable-model-invocation: true
 ---
 
 # Split
