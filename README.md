@@ -59,7 +59,7 @@ You can type them in any terminal. In practice, the chat runs most of them for y
 | `nagare run` | Runs the steps until it ends or needs you | To move forward |
 | `nagare next` | Runs one step and stops | To follow closely. This is what the chat does |
 | `nagare answer` | Records your decision, such as approving the spec or choosing the design | When the run stops with a question. Claude Code asks for your click |
-| `nagare status` | Shows the step, the question and the spending of a run, or lists all of them | To find out where you are |
+| `nagare status` | Shows the progress, the question and the spending of a run, or lists all of them | To find out where you are |
 
 A whole feature looks like this:
 
@@ -76,6 +76,24 @@ nagare answer rse-30-1 merged             # after you merged it on GitHub
 For a project that is already on GitHub, use `--workflow add-feature`, or `--workflow bugfix` with a bug report, and its name in `--repository`.
 
 `rse-30-1` is the first run of the card RSE-30. When there is a question, `nagare status rse-30-1` shows the answers you can give. To ask for something different, add a note, such as `nagare answer rse-30-1 redo --note "No database"` for other designs, or `changes --note "..."` for a pull request.
+
+When a step starts and ends, and in `nagare status <run>`, you see who acts, how far the run is and what is happening:
+
+```text
+🔧 Check part 1: the script runs style, types, tests and the criteria
+   █████████░░░░░░░░░░░  step 17 of 33
+✅ Check part 1: The tests passed.
+
+🔧 rse-30-1: ready
+   ██████████░░░░░░░░░░  step 18 of 33
+   Open the pull request of part 1: the script sends the work to GitHub
+```
+
+- **Who acts:** 🔧 the script, 🤖 an agent or 👤 you.
+- **What happened:** ✅ it ended, ❌ it failed, 🔁 it goes back to an earlier step because you asked, ⚠️ it was interrupted.
+- **How the run is:** 🙋 it waits for your answer, ⏸️ it is paused, 🛑 you stopped it, ✅ it is done.
+
+Nobody knows how many steps a feature has before an agent splits it in parts. Until then the bar has one block for each step that ended, and no end: `███░…  step 4 of at least 15`. The bar counts steps, not time. The chat is only told when a step ends, so it does not show live what happens inside one. For a long failure, only the first lines appear.
 
 To see how it works without spending tokens, use the example, with a fake agent:
 

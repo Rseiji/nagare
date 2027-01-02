@@ -36,13 +36,14 @@ def test_the_example_from_start_to_finish(nagare):
     assert nagare("answer", "rse-1-1", "approve").returncode == 0
 
     one_step = nagare("next")
-    assert "[1/4] Approve the spec" in one_step.stdout
-    assert "Step: [2/4] Implement" in one_step.stdout
+    assert "👤 Approve the spec: you decide whether the work starts" in one_step.stdout
+    assert "✅ Approve the spec\n" in one_step.stdout
+    assert f"🤖 rse-1-1: ready\n   {'█' * 5}{'░' * 15}  step 2 of 4\n" in one_step.stdout
 
     finished = nagare("run")
     assert finished.returncode == 0
-    assert finished.stdout.count("[2/4] Implement:") == 2
-    assert "Failed: The fake test failed" in finished.stdout
+    assert finished.stdout.count("🤖 Implement:") == 2
+    assert "❌ Verify did not pass: The fake test failed" in finished.stdout
     assert "rse-1-1: done" in finished.stdout
     assert "rse-1-1  done" in nagare("status").stdout
 
