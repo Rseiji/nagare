@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from adapters import setup
 from adapters.claude_code import InstallError
+from diagrams import excalidraw
+from diagrams.excalidraw import DiagramError
 from workflows import example
 from workflows.engine import flow, linear, mcp, state
 from workflows.engine.agent import Agent
@@ -28,7 +30,7 @@ def main(arguments: list[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
         return options.command(options)
-    except (StateError, FlowError, McpError, InstallError) as error:
+    except (StateError, FlowError, McpError, InstallError, DiagramError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
@@ -114,6 +116,13 @@ def status(options: argparse.Namespace) -> int:
         print("There are no runs.")
     for run in runs:
         print(f"{run.id}  {_status(run)}  {run.data['step'] or ''}".rstrip())
+    return 0
+
+
+def diagram(options: argparse.Namespace) -> int:
+    image, editable = excalidraw.save(options.description, options.replace)
+    print(f"Image: {image.resolve()}")
+    print(f"To edit in excalidraw.com: {editable.resolve()}")
     return 0
 
 
@@ -260,6 +269,13 @@ def _parser() -> argparse.ArgumentParser:
     command = commands.add_parser("status", help="show a run, or list all of them")
     command.add_argument("run", nargs="?")
     command.set_defaults(command=status)
+
+    command = commands.add_parser("diagram", help="draw a diagram, as an image and for Excalidraw")
+    command.add_argument("description", type=Path, help="JSON file with the boxes and the arrows")
+    command.add_argument(
+        "--replace", action="store_true", help="lose the files of an earlier diagram, even edited"
+    )
+    command.set_defaults(command=diagram)
 
     command = commands.add_parser(
         "benchmark", help="try Nagare on small projects, with real agents (uses the subscription)"

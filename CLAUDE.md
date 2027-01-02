@@ -42,13 +42,15 @@ nagare/
 │   ├── fakes.py              fake GitHub and Linear, also for the tests
 │   └── <project>/            its spec, its exam and a right solution
 ├── config/                   example of the hooks generated for each agent tool
+├── diagrams/
+│   └── excalidraw.py         draws boxes and arrows, as an image and for Excalidraw
 ├── docs/
 │   └── research/             software factory research
 ├── hooks/
 │   ├── template.json         starting point for a new integration
 │   └── integrations/         one manifest per service, such as linear.json
 ├── scripts/
-│   └── nagare.py             the only command: install, update, login, start, next, run, answer, status and benchmark
+│   └── nagare.py             the only command: install, update, login, start, next, run, answer, status, diagram and benchmark
 ├── skills/                   how the chat and the agents do each step
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
@@ -112,6 +114,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Each workflow has its own folder in `workflows/`, with a README that draws its flow. Update the README when you change its steps.
 - There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script.
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
+- A diagram only appears when the user asks. The chat says what is in it, and the code decides the places.
 - There is one adapter per agent tool, in Python, in `adapters/`.
 
 ## Known weak points
@@ -125,6 +128,10 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The installation rewrites the whole settings file to add its rule. A change that another program makes in the same instant can be lost.
 - On Windows the program still runs in WSL, so the skills installed there stop working if the distribution is renamed or removed.
 - The fake agent proves the engine, not the quality of the skills. The benchmark tries them, but only on small and clean projects, and its results vary.
+- A diagram shows what the chat understood. It can be different from the code, and it does not change when the code does.
+- After the user edits the Excalidraw file, the image stays as it was. They have to export a new one there.
+- The image is an SVG, because Python alone cannot draw text in a PNG. Some programs do not show it.
+- The size of the text in a diagram is an estimate, so a box can be wider than its text.
 - The weak points of the benchmark are in `benchmarks/README.md`.
 - The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.
 - The sections of a spec are recognized by their order. Swapped sections pass the check.

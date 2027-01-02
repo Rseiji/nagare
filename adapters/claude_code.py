@@ -98,7 +98,7 @@ def _skills(source: Path, command: str) -> dict[str, bytes]:
 
 def _program(source: Path) -> dict[str, bytes]:
     paths = [source / "scripts" / "nagare.py"]
-    for name in ("adapters", "workflows"):
+    for name in ("adapters", "diagrams", "workflows"):
         paths += sorted((source / name).rglob("*.py"))
     return {f"{PROGRAM}/{path.relative_to(source).as_posix()}": path.read_bytes() for path in paths}
 
