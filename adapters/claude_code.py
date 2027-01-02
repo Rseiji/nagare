@@ -88,7 +88,7 @@ def install(source: Path, folder: Path, command: str, program: bool = True) -> R
 def _skills(source: Path, command: str) -> dict[str, bytes]:
     found = {}
     for path in sorted((source / "skills").rglob("*")):
-        if path.is_file():
+        if path.is_file() and path.parent.name != "__pycache__":
             content = path.read_bytes()
             if path.name == "SKILL.md":
                 content = content.replace(COMMAND_MARK.encode(), command.encode())
