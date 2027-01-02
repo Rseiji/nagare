@@ -190,7 +190,7 @@ def test_a_broken_step_is_reported_and_can_be_repeated(bad):
 
 def test_usage_is_recorded_even_if_the_step_breaks():
     def work(context):
-        context.ask_agent("do it")
+        context.ask_agent("do it", "build")
         raise RuntimeError("after the call")
 
     workflow = flow_of(step("work", work))
@@ -202,7 +202,7 @@ def test_usage_is_recorded_even_if_the_step_breaks():
 
 def agent_step(name="work", **options):
     def work(context):
-        return Done({"said": context.ask_agent("do it", **options).summary})
+        return Done({"said": context.ask_agent("do it", "build", **options).summary})
 
     return step(name, work)
 
@@ -279,7 +279,7 @@ def test_no_call_is_made_without_budget_and_the_answer_is_kept():
     def work(context):
         if context.answer is None:
             return Ask("Go?", {"yes": "go"})
-        context.ask_agent("do it")
+        context.ask_agent("do it", "build")
         return Done({"answer": context.answer.choice})
 
     workflow = flow_of(step("work", work))

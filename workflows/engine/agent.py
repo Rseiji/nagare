@@ -7,15 +7,7 @@ from typing import Any, Literal, Protocol
 
 Level = Literal["simple", "medium", "complex"]
 
-MODELS: dict[Level, str] = {"simple": "haiku", "medium": "sonnet", "complex": "opus"}
 TIMEOUT_SECONDS = 30 * 60
-
-
-def model_for(level: Level, correction: int) -> str:
-    """Pick the model. The second correction goes up one level."""
-    levels = list(MODELS)
-    index = levels.index(level) + (1 if correction >= 2 else 0)
-    return MODELS[levels[min(index, len(levels) - 1)]]
 
 
 @dataclass(frozen=True)

@@ -37,7 +37,7 @@ class Access:
     def __init__(self, name: str, server: str, file: Path | None = None):
         self._name = name
         self._server = server
-        self._file = file or _folder() / f"{name.lower()}.json"
+        self._file = file or config_folder() / f"{name.lower()}.json"
 
     def log_in(self, show: Callable[[str], None], seconds: float = LOGIN_SECONDS) -> None:
         """Wait for the user to approve in the browser. `show` receives the address to open."""
@@ -358,7 +358,7 @@ def open_browser(address: str) -> bool:
     return True
 
 
-def _folder() -> Path:
+def config_folder() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "nagare"
 
 

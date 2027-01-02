@@ -20,7 +20,7 @@ NAMES = ["one", "two", "three"]
 def build(die_in: str | None = None) -> Workflow:
     def action(name: str):
         def act(context: Context) -> Done:
-            context.ask_agent(name)
+            context.ask_agent(name, "build")
             if name == die_in:
                 os.kill(os.getpid(), signal.SIGKILL)
             return Done({"from": name})
