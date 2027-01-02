@@ -48,7 +48,7 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Build the base | Agent | Sets up the minimal project, without the feature |
 | Check the base | Script | Runs style, types and tests |
 | Review the base | You | The script opens the pull request, and you merge it |
-| Split the feature | Agent | Gives every criterion to exactly one part, and a level to each part |
+| Split the feature | Agent | Gives every criterion to exactly one part, and says what each part touches. The script gives the level |
 | Save the parts | Script | Creates a subtask in the board for each part |
 | Tests of a part | Agent | Writes at least one test for each criterion of the part |
 | Build a part | Another agent | Builds it, without seeing those tests |
@@ -78,7 +78,23 @@ It builds one feature in a new repository, from a card of the board to the last 
 
 Except for the time of a call, you can change all of them in [the settings](../../config/README.md).
 
+## The level of a part
+
+The level decides which model writes the tests and the code of a part. The script calculates it, and shows why in the list of parts and in the card.
+
+| Level | When |
+| :- | :- |
+| `simple` | One module and up to three criteria |
+| `medium` | More modules or more criteria |
+| `complex` | A hard algorithm |
+
+Any risk raises it by one level: concurrency, security, or deleting and converting data of the user. In a project that already exists, also when no old test passes, or when the part changes an old test or a setting. New files of tests do not count as modules.
+
 ## Weak points
+
+- The agent still answers what the modules, the hard algorithms and the risks are. A wrong answer gives a wrong level.
+- The numbers of the levels, such as three criteria, are guesses. They were not measured yet.
+- More parts can go to the most capable model, which costs more.
 
 - It only creates new repositories, and only in Python. It cannot add a second feature to a project that exists.
 - The parts are built one at a time, and each one waits for your merge.
@@ -90,6 +106,7 @@ The complete list is in [CLAUDE.md](../../CLAUDE.md).
 ## The files
 
 - `workflow.py`: the steps and their order.
+- `levels.py`: the level of a part, and why.
 - `spec.py`: the format of the spec and of the card.
 - `python_project.py`: the project it creates, and its check.
 - [`skills/`](../../skills): the instructions of each agent, in the folders `nagare-design`, `nagare-base`, `nagare-split`, `nagare-acceptance` and `nagare-implement`.

@@ -4,7 +4,7 @@ from benchmarks.fakes import FakeBoard, FakeGitHub
 from workflows.engine.agent import AgentReply, FakeAgent
 from workflows.engine.flow import Context, FlowError, advance, answer, first_step
 from workflows.engine.state import create_run, load_run
-from workflows.new_feature import spec
+from workflows.new_feature import levels, spec
 from workflows.new_feature import workflow as new_feature
 
 SPEC = """# Contador de palavras
@@ -46,19 +46,23 @@ PROPOSAL = {
 }
 
 
+NO = dict.fromkeys(levels.QUESTIONS, False)
 PARTS = [
     {
         "title": "Conta",
         "description": "O comando conta.",
         "criteria": [1],
-        "level": "simple",
+        "modules": ["app.py"],
+        **NO,
         "reason": "Um módulo.",
     },
     {
         "title": "Avisa",
         "description": "Trata o erro.",
         "criteria": [2],
-        "level": "medium",
+        "modules": ["app.py"],
+        **NO,
+        "security": True,
         "reason": "Um erro.",
     },
 ]
@@ -383,9 +387,19 @@ def test_each_part_becomes_one_subtask(start):
     assert data["results"]["publish-parts"]["cards"][1]["code"] == "RSE-3"
     text = session.board.cards["RSE-3"].description
     assert '2. Se o arquivo não existe, mostra "não encontrado".' in text
-    assert "**Model:** sonnet, level medium. Um erro." in text
+    why = "1 module; 1 criterion; risk: security"
+    assert f"**Model:** sonnet, level medium. {why}. Um erro." in text
     finished = [entry for entry in data["history"] if entry["event"] == "finished"]
-    assert "1. Conta (simple, haiku)" in finished[-2]["summary"]
+    assert "1. Conta (simple, haiku): 1 module; 1 criterion" in finished[-2]["summary"]
+
+
+def test_a_module_of_the_design_cannot_be_forgotten(start):
+    parts = [{**part, "modules": ["other.py"]} for part in PARTS]
+    session = start(writes(), AgentReply("done", "ok", {"parts": parts}), SPLIT)
+    session.run()
+    session.github.merge()
+    assert session.answer("merged")["step"] == "part-1-start"
+    assert "in no part: app.py" in session.requests[-1].feedback
 
 
 @pytest.mark.parametrize("criteria", [[[1], [1]], [[1], [1, 2]], [[1, 2], []], [[1], [3]]])
