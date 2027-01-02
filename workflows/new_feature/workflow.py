@@ -8,7 +8,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 
-from workflows import spec
 from workflows.engine import git
 from workflows.engine.agent import MODELS, AgentReply, Level
 from workflows.engine.flow import (
@@ -25,9 +24,10 @@ from workflows.engine.flow import (
 )
 from workflows.engine.github import GitHub, PullRequest
 from workflows.engine.linear import Linear, connect
-from workflows.python_project import PythonProject, bad_library
+from workflows.new_feature import spec
+from workflows.new_feature.python_project import PythonProject, bad_library
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 # In the repository the skills are beside the workflows. Installed, they are in the folder above.
 SKILLS = next(path for path in (ROOT / "skills", ROOT.parent / "skills") if path.is_dir())
 

@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 
 from workflows.engine import git, sandbox
-from workflows.python_project import ProjectError, PythonProject, bad_library, to_install
+from workflows.new_feature.python_project import (
+    ProjectError,
+    PythonProject,
+    bad_library,
+    to_install,
+)
 
 
 def _isolation_works():

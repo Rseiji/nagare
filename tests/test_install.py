@@ -64,7 +64,8 @@ def test_it_works_without_the_repository(source, folder):
         done = run(nagare, *arguments, home=home)
         assert done.returncode == 0, done.stderr
     assert "rse-1-1: done" in done.stdout
-    code = "import sys; sys.path.insert(0, sys.argv[1]); from workflows import new_feature as n; "
+    code = "import sys; sys.path.insert(0, sys.argv[1]); "
+    code += "from workflows.new_feature import workflow as n; "
     code += "[print(len(n.skill(name))) for name in sys.argv[2:]]"
     names = ["nagare-design", "nagare-base", "nagare-split", "nagare-acceptance"]
     done = subprocess.run(

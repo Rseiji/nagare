@@ -1,0 +1,94 @@
+# The new-feature workflow
+
+It builds one feature in a new repository, from a Linear card to the last merge. A script follows the steps in a fixed order. Agents only do the work inside a step, and you make the decisions.
+
+## The flow
+
+🙋 is where it stops and waits for you.
+
+```
+ Linear card
+      ↓
+ Spec ─────────────────── 🙋 you approve it
+      ↓
+ Two designs ──────────── 🙋 you choose one
+      ↓
+ Private repository + base of the project
+      ↓
+ Pull request of the base 🙋 you merge it
+      ↓
+ Split into parts (each one is a subtask in Linear)
+      ↓
+ ┌─ For each part, one at a time ──────────────┐
+ │  an agent writes the tests                  │
+ │      ↓                                      │
+ │  another builds it, without seeing them     │
+ │      ↓                                      │
+ │  the script checks it (up to 2 corrections) │
+ │      ↓                                      │
+ │  pull request ───── 🙋 you merge it         │
+ └─────────────────────────────────────────────┘
+      ↓
+ Final check of every criterion
+      ↓
+ Card in Done, with the time and the cost
+```
+
+## Who does what
+
+| Step | Who | What happens |
+| :- | :- | :- |
+| Read the card | Script | Keeps the title and the original request |
+| Approve the spec | You | Nothing is written anywhere before this |
+| Save the spec | Script | Writes the approved spec in the card |
+| Design | Agent | Proposes two designs and recommends one. It cannot edit files |
+| Choose the design | You | Pick one, or ask for other options |
+| Save the design | Script | Writes your choice in the card |
+| Create the repository | Script | Creates it, private, and installs only the libraries of the design |
+| Build the base | Agent | Sets up the minimal project, without the feature |
+| Check the base | Script | Runs style, types and tests |
+| Review the base | You | The script opens the pull request, and you merge it |
+| Split the feature | Agent | Gives every criterion to exactly one part, and a level to each part |
+| Save the parts | Script | Creates a subtask in Linear for each part |
+| Tests of a part | Agent | Writes at least one test for each criterion of the part |
+| Build a part | Another agent | Builds it, without seeing those tests |
+| Check a part | Script | Runs style, types, all the tests and the criteria |
+| Review a part | You | The script opens the pull request, and you merge it |
+| Final check | Script | Checks what is in `main` after the last merge |
+| Finish | Script | Moves the card to Done and shows the summary |
+
+## When it does not go as planned
+
+- **A check fails:** the agent that did the work gets the error and corrects it, at most twice. The second time uses a more capable model. Then the flow stops and calls you.
+- **An agent is stuck:** it says why, and you answer with a note or end the run.
+- **The work goes beyond the spec:** you include it, ignore it or leave it for later, in a new card.
+- **You want changes in a pull request:** up to three rounds in each one.
+- **The card changed in Linear after you approved it:** the script asks before the next part. The agents only follow what you approved.
+- **Something interrupts it:** the run is saved, and continues from the step it was in.
+
+## Limits
+
+| What | Limit |
+| :- | :- |
+| Parts in a feature | 10 |
+| Each call of an agent | 30 minutes |
+| Spending in a run | About US$ 20, by estimate. Then it asks if it can spend more |
+| Model of each part | Haiku, Sonnet or Opus, by the level of the part |
+
+## Weak points
+
+- It only creates new repositories, and only in Python. It cannot add a second feature to a project that exists.
+- The parts are built one at a time, and each one waits for your merge.
+- Both agents of a part can read the spec in the same wrong way, and then the tests accept the mistake.
+- The check has no network, so code that needs it is only tested with a fake one.
+
+The complete list is in [CLAUDE.md](../../CLAUDE.md).
+
+## The files
+
+- `workflow.py`: the steps and their order.
+- `spec.py`: the format of the spec and of the card.
+- `python_project.py`: the project it creates, and its check.
+- [`skills/`](../../skills): the instructions of each agent, in the folders `nagare-design`, `nagare-base`, `nagare-split`, `nagare-acceptance` and `nagare-implement`.
+
+When you change a step in `workflow.py`, update the drawing and the tables here. To run it, see [the commands](../../README.md#the-commands).

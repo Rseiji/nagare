@@ -19,11 +19,11 @@ from typing import Any
 
 from benchmarks import exam
 from benchmarks.fakes import FakeGitHub, FakeLinear
-from workflows import new_feature
 from workflows.engine import flow, sandbox, state
 from workflows.engine.agent import Agent
 from workflows.engine.state import Run
-from workflows.python_project import PythonProject
+from workflows.new_feature import workflow as new_feature
+from workflows.new_feature.python_project import PythonProject
 
 ROOT = Path(__file__).resolve().parent
 MAX_IGNORED = 3
