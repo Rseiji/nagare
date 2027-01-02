@@ -31,7 +31,7 @@ READ_TOOLS = ["Read", "Glob", "Grep"]
 EDIT_TOOLS = ["Edit", "Write"]
 
 # A change here could run a command outside the sandbox later.
-PROTECTED = [".git", ".claude", ".mcp.json"]
+PROTECTED = [".git", ".claude", ".mcp.json", ".venv"]
 
 # Everything else is left out: an API key here would also be billed apart.
 ENVIRONMENT = ["HOME", "PATH", "USER", "LANG", "LC_ALL", "TZ", "TMPDIR", "CLAUDE_CONFIG_DIR"]

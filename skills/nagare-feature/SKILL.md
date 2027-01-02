@@ -41,16 +41,16 @@ Repeat until the run is done, stopped or waiting:
 1. Say which step comes now. Run `next` in the background, because a step with an agent can take up to 30 minutes.
 2. When it ends, tell the user what happened in one or two sentences, in their language, with the position first:
 
-   > 🔧 **[4/6] Design** ▰▰▰▱▱▱ The agent proposed two designs.
+   > 🔧 **[4/15] Design** ▰▰▰▱▱▱▱▱▱▱ The agent proposed two designs.
 
    Use 🔧 while it works, 🙋 when it needs the user, ⏸️ when it is paused, ✅ when it is done and ❌ when it failed.
 
 What to do with each status:
 
-- **waiting:** show the whole question and its options in the chat, translated if needed, without leaving out weak points. Say which one is recommended, if there is one, and wait for the user. Then run `answer` and continue.
+- **waiting:** show the whole question and its options in the chat, translated if needed, without leaving out weak points. Say which one is recommended, if there is one, and wait for the user. Then run `answer` and continue. For a pull request, show the link. The user merges it on GitHub, never you, and the script checks that it happened. If the work has to go beyond the spec, explain in plain words what each answer does.
 - **paused:** the subscription has no usage left. Tell the user and wait for them to ask to continue.
 - **error:** show the message. `next` tries the step again, if the user agrees.
 - **interrupted:** `next` does the step again from the start.
-- **done** or **stopped:** say how it ended and what it used.
+- **done** or **stopped:** say how it ended and show the whole summary, with the link of the repository and the cards left for later.
 
 If the user comes back in another chat, run `status` and continue from there.

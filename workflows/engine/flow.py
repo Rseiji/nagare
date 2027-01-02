@@ -7,6 +7,7 @@ something outside the run folder must first check whether it already exists.
 import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,8 @@ class Done:
     """The step finished. `data` must be JSON and is available to later steps."""
 
     data: dict[str, Any] = field(default_factory=dict)
+    summary: str = ""
+    """What to tell the user. Nothing is decided by it."""
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,8 @@ class Ask:
 
     question: str
     options: dict[str, str]
+    subject: str = ""
+    """What is being decided, kept with the answer so later steps can use it."""
 
 
 @dataclass(frozen=True)
@@ -73,9 +78,11 @@ class Stop:
 
 @dataclass(frozen=True)
 class Redo:
-    """The user wants the earlier step done again. It does not use a correction."""
+    """The user wants an earlier step done again. It does not use a correction."""
 
     request: str
+    step: str | None = None
+    """Which step. Without it, the one that corrects the current step."""
 
 
 Outcome = Done | Ask | Failed | Redo | Pause | Stop
@@ -103,6 +110,41 @@ class Context:
     def repository(self) -> str:
         """The name the user approved for the new repository."""
         return self._run.data["repository"]
+
+    @property
+    def run_id(self) -> str:
+        return self._run.id
+
+    @property
+    def totals(self) -> dict[str, float]:
+        """What the run needed until now."""
+        data = self._run.data
+        events = [entry["event"] for entry in data["history"]]
+        started = datetime.fromisoformat(data["created_at"])
+        return {
+            "hours": (datetime.now(UTC) - started).total_seconds() / 3600,
+            "calls": len(data["calls"]),
+            "failed_checks": events.count("failed"),
+            "redone": events.count("redone"),
+            "cost_usd": spent(self._run),
+        }
+
+    @property
+    def decisions(self) -> list[dict[str, Any]]:
+        """Every answer of the user that had a subject, in order."""
+        return [
+            entry
+            for entry in self._run.data["history"]
+            if entry["event"] == "answered" and entry.get("subject")
+        ]
+
+    @property
+    def rounds(self) -> int:
+        """How many times the user asked, in this step, for the work to be redone."""
+        return sum(
+            entry["event"] == "redone" and entry["step"] == self._step
+            for entry in self._run.data["history"]
+        )
 
     def folder(self, name: str) -> Path:
         """A folder of this run where an agent can work."""
@@ -274,7 +316,8 @@ def answer(run: Run, workflow: Workflow, choice: str, note: str | None = None) -
         options = ", ".join(question["options"])
         raise FlowError(f"'{choice}' is not an option. Use one of: {options}.")
 
-    run.log("answered", step=data["step"], choice=choice, note=note)
+    subject = question.get("subject", "")
+    run.log("answered", step=data["step"], choice=choice, note=note, subject=subject)
     data.update(status="ready", question=None)
     if question["kind"] == "step":
         data["answer"] = {"choice": choice, "note": note}
@@ -303,18 +346,18 @@ def _apply(run: Run, workflow: Workflow, steps: list[Step], step: Step, outcome:
             data["results"][step.name] = outcome.data
             steps = workflow.steps(data["results"])
             following = _index(steps, step.name) + 1
-            run.log("finished", step=step.name)
+            run.log("finished", step=step.name, summary=outcome.summary)
             if following < len(steps):
                 data["step"] = steps[following].name
             else:
                 data.update(status="done", step=None)
         case Ask():
-            _ask(run, step, "step", outcome.question, outcome.options)
+            _ask(run, step, "step", outcome.question, outcome.options, subject=outcome.subject)
         case Stop():
             _stop(run, outcome.reason)
         case Redo():
             run.log("redone", step=step.name, request=outcome.request)
-            _go_back(run, steps, step, count=0, feedback=outcome.request)
+            _go_back(run, steps, step, count=0, feedback=outcome.request, target=outcome.step)
         case Failed():
             run.log("failed", step=step.name, error=outcome.error)
             used = data["corrections"].get(step.corrected_by, {}).get("count", 0)
@@ -331,9 +374,11 @@ def _apply(run: Run, workflow: Workflow, steps: list[Step], step: Step, outcome:
                 )
 
 
-def _go_back(run: Run, steps: list[Step], step: Step, count: int, feedback: str) -> None:
+def _go_back(
+    run: Run, steps: list[Step], step: Step, count: int, feedback: str, target: str | None = None
+) -> None:
     """Return to the step that corrects this one and forget what came after it."""
-    target = step.corrected_by or step.name
+    target = target or step.corrected_by or step.name
     run.data["corrections"][target] = {"count": count, "feedback": feedback}
     for stale in steps[_index(steps, target) : _index(steps, step.name) + 1]:
         run.data["results"].pop(stale.name, None)
@@ -341,9 +386,21 @@ def _go_back(run: Run, steps: list[Step], step: Step, count: int, feedback: str)
 
 
 def _ask(
-    run: Run, step: Step, kind: str, text: str, options: dict[str, str], error: str | None = None
+    run: Run,
+    step: Step,
+    kind: str,
+    text: str,
+    options: dict[str, str],
+    error: str | None = None,
+    subject: str = "",
 ) -> None:
-    question = {"kind": kind, "text": text, "options": options, "error": error}
+    question = {
+        "kind": kind,
+        "text": text,
+        "options": options,
+        "error": error,
+        "subject": subject,
+    }
     run.data.update(status="waiting", question=question)
     run.log("asked", step=step.name, question=text)
 

@@ -61,12 +61,29 @@ def original_request(description: str) -> str:
     return description.split(ORIGINAL)[-1].strip()
 
 
-def card_text(spec: str, original: str, design: str = "") -> str:
+def card_text(spec: str, original: str, design: str = "", changes: str = "") -> str:
     """The whole text of the card. It keeps what the user had written."""
-    parts = [spec.strip(), design.strip()]
+    parts = [spec.strip(), changes.strip(), design.strip()]
     if original:
         parts.append(f"{ORIGINAL}\n\n{original}")
     return "\n\n".join(part for part in parts if part)
+
+
+def same_text(one: str, other: str) -> bool:
+    """Compare only words, numbers and signs, because Linear may rewrite the Markdown."""
+
+    def content(text: str) -> list[str]:
+        return re.findall(r"[^\W_]+|[<>=%]", text)
+
+    return content(one) == content(other)
+
+
+def part_text(part: dict[str, Any], criteria: list[str], model: str) -> str:
+    """The text of the subtask of one part."""
+    lines = [part["description"], "", "**Acceptance criteria**", ""]
+    lines += [f"{number}. {criteria[number - 1]}" for number in sorted(part["criteria"])]
+    lines += ["", f"**Model:** {model}, level {part['level']}. {part['reason']}"]
+    return "\n".join(lines)
 
 
 def design_text(option: dict[str, Any], heading: str = "## Chosen design") -> str:

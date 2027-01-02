@@ -1,32 +1,35 @@
-"""What the script reads and writes in Linear, with the user's own key.
+"""What the script reads and writes in Linear, through its official MCP server.
 
-New cards and comments get an id calculated from the run, and Linear accepts it.
-So the script can look for the id first, and repeating an action creates nothing.
+New cards and comments end with a mark calculated from the run. The script looks for
+the mark first, so repeating an action creates nothing.
 There is no way here to delete anything.
 """
 
 import hashlib
-import json
-import os
-import urllib.error
-import urllib.request
-import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any
+from functools import cache
+from typing import Any, Protocol
 
-ENDPOINT = "https://api.linear.app/graphql"
+from workflows.engine.mcp import Access, Mcp, McpError
 
-CARD_FIELDS = """
-id identifier title description url trashed
-state { name }
-team { id }
-project { id }
-"""
+SERVER = "https://mcp.linear.app"
+PAGE = 50
+
+CARD_FIELDS = {
+    "identifier": True,
+    "title": True,
+    "description": True,
+    "url": True,
+    "trashed": True,
+    "status": True,
+    "team": True,
+    "project": True,
+}
 
 
-class LinearError(Exception):
-    """Linear refused the action or could not be reached."""
+class LinearError(McpError):
+    """Linear did not have what the script needs."""
 
 
 @dataclass(frozen=True)
@@ -41,126 +44,102 @@ class Card:
     project_id: str | None
 
 
-def key_file() -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(base) / "nagare" / "linear.key"
+class Actions(Protocol):
+    def call(self, action: str, arguments: dict[str, Any]) -> dict[str, Any]: ...
 
 
-def read_key() -> str:
-    path = key_file()
-    try:
-        if path.stat().st_mode & 0o077:
-            raise LinearError(f"Other users can read {path}. Run: chmod 600 {path}")
-        key = path.read_text(encoding="utf-8").strip()
-    except FileNotFoundError as error:
-        raise LinearError(f"There is no Linear key in {path}.") from error
-    if not key or not key.isascii() or not key.isprintable():
-        raise LinearError(f"The Linear key in {path} is empty or has invalid characters.")
-    return key
+def access() -> Access:
+    return Access("Linear", SERVER)
+
+
+@cache
+def connect() -> "Linear":
+    """One connection for the whole command."""
+    return Linear(Mcp("Linear", SERVER, access()))
 
 
 class Linear:
-    def __init__(self, key: str, endpoint: str = ENDPOINT):
-        self._key = key
-        self._endpoint = endpoint
+    def __init__(self, mcp: Actions):
+        self._mcp = mcp
 
     def card(self, code: str) -> Card:
-        query = f"query($id: String!) {{ issue(id: $id) {{ {CARD_FIELDS} }} }}"
-        return _card(self._call(query, {"id": code})["issue"])
+        """Find a card by its code, such as RSE-1, or by its id."""
+        return _card(self._read("Issue", code, CARD_FIELDS))
 
     def describe(self, card: Card, description: str) -> Card:
         return self._update(card, {"description": description})
 
     def move(self, card: Card, state: str) -> Card:
         """Put the card in a state of its team, such as In Review."""
-        query = "query($id: String!) { team(id: $id) { states { nodes { id name } } } }"
-        states = self._call(query, {"id": card.team_id})["team"]["states"]["nodes"]
+        states = self._read("Team", card.team_id, {"issueStates": True})["issueStates"]
         found = [item["id"] for item in states if item["name"] == state]
         if not found:
             names = ", ".join(item["name"] for item in states)
             raise LinearError(f"The team of {card.code} has no state '{state}'. It has: {names}.")
-        return self._update(card, {"stateId": found[0]})
+        return self._update(card, {"state": {"id": found[0]}})
 
     def create_subtask(
         self, parent: Card, run_id: str, name: str, title: str, description: str
     ) -> Card:
         """Create a card under another. `name` identifies it inside the run."""
-        new_id = _stable_id("subtask", parent.id, run_id, name)
-        query = (
-            "query($filter: IssueFilter) { issues(filter: $filter, includeArchived: true) "
-            f"{{ nodes {{ {CARD_FIELDS} }} }} }}"
-        )
-        found = self._call(query, {"filter": {"id": {"eq": new_id}}})["issues"]["nodes"]
-        if found:
-            return _card(found[0])
-        query = (
-            "mutation($input: IssueCreateInput!) { issueCreate(input: $input) "
-            f"{{ success issue {{ {CARD_FIELDS} }} }} }}"
-        )
+        mark = _mark("subtask", parent.id, run_id, name)
+        for where in ("all", "trashed"):
+            values = {
+                "view": {"type": "All"},
+                "archiveMode": where,
+                "filter": {"description": {"$contains": mark}},
+                "select": CARD_FIELDS,
+            }
+            found = self._mcp.call("ListIssues", values)["issues"]
+            if found:
+                return _card(found[0])
         values = {
-            "id": new_id,
-            "teamId": parent.team_id,
-            "projectId": parent.project_id,
-            "parentId": parent.id,
             "title": title,
-            "description": description,
+            "description": _marked(description, mark),
+            "team": {"id": parent.team_id},
+            "parent": {"id": parent.id},
         }
-        return _card(_done(self._call(query, {"input": values})["issueCreate"])["issue"])
+        if parent.project_id:
+            values["project"] = {"id": parent.project_id}
+        return self.card(self._mcp.call("CreateIssue", values)["issue"]["id"])
 
     def comment(self, card: Card, run_id: str, name: str, body: str) -> None:
         """Comment on a card. `name` identifies the comment inside the run."""
-        new_id = _stable_id("comment", card.id, run_id, name)
-        query = "query($filter: CommentFilter) { comments(filter: $filter) { nodes { id } } }"
-        if self._call(query, {"filter": {"id": {"eq": new_id}}})["comments"]["nodes"]:
+        mark = _mark("comment", card.id, run_id, name)
+        if any(mark in text for text in self._comments(card)):
             return
-        query = "mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }"
-        values = {"id": new_id, "issueId": card.id, "body": body}
-        _done(self._call(query, {"input": values})["commentCreate"])
+        target = {"type": "Issue", "id": card.id}
+        self._mcp.call("PostComment", {"target": target, "body": _marked(body, mark)})
 
-    def _update(self, card: Card, changes: dict[str, str]) -> Card:
-        query = (
-            "mutation($id: String!, $input: IssueUpdateInput!) "
-            "{ issueUpdate(id: $id, input: $input) "
-            f"{{ success issue {{ {CARD_FIELDS} }} }} }}"
-        )
-        result = self._call(query, {"id": card.id, "input": changes})["issueUpdate"]
-        return _card(_done(result)["issue"])
+    def _comments(self, card: Card) -> Iterator[str]:
+        offset = 0
+        while True:
+            window = {"select": {"body": True}, "offset": offset, "limit": PAGE}
+            found = self._read("Issue", card.id, {"comments": window})["comments"]
+            yield from (item["body"] for item in found["items"])
+            if not found["page"]["hasMore"]:
+                return
+            offset += PAGE
 
-    def _call(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        request = urllib.request.Request(
-            self._endpoint,
-            json.dumps({"query": query, "variables": variables}).encode(),
-            {"Authorization": self._key, "Content-Type": "application/json"},
-        )
-        try:
-            with _OPENER.open(request, timeout=30) as response:
-                answer = json.load(response)
-        except urllib.error.HTTPError as error:
-            with error:
-                detail = error.read(500).decode("utf-8", "replace")
-            raise LinearError(f"Linear answered {error.code}: {detail}") from None
-        except (OSError, ValueError) as error:
-            raise LinearError(f"Linear could not be reached: {error}") from error
-        if answer.get("errors"):
-            messages = "; ".join(str(item.get("message")) for item in answer["errors"])
-            raise LinearError(f"Linear refused the action: {messages[:500]}")
-        return answer["data"]
+    def _update(self, card: Card, changes: dict[str, Any]) -> Card:
+        self._mcp.call("UpdateIssue", {"issue": {"id": card.id}, **changes})
+        return self.card(card.id)
+
+    def _read(self, kind: str, name: str, fields: dict[str, Any]) -> dict[str, Any]:
+        values = {"entities": [{"type": kind, "id": name}], "selectByType": {kind: fields}}
+        found = self._mcp.call("RetrieveEntities", values)["entities"]
+        if not found:
+            raise LinearError(f"Linear did not find {name}.")
+        return found[0]
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """A redirect would send the key to another address."""
-
-    def redirect_request(self, *_: Any) -> None:
-        return None
+def _mark(*parts: str) -> str:
+    """The same parts always give the same mark."""
+    return "nagare-" + hashlib.sha256("\n".join(parts).encode()).hexdigest()[:24]
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
-
-
-def _stable_id(*parts: str) -> str:
-    """The same parts always give the same id, in the UUID v4 format Linear asks for."""
-    digest = hashlib.sha256("\n".join(parts).encode()).digest()
-    return str(uuid.UUID(bytes=digest[:16], version=4))
+def _marked(text: str, mark: str) -> str:
+    return f"{text.rstrip()}\n\nCreated by Nagare: {mark}"
 
 
 def _card(data: dict[str, Any]) -> Card:
@@ -170,15 +149,9 @@ def _card(data: dict[str, Any]) -> Card:
         id=data["id"],
         code=data["identifier"],
         title=data["title"],
-        description=data["description"] or "",
-        state=data["state"]["name"],
+        description=data.get("description") or "",
+        state=data["status"],
         url=data["url"],
         team_id=data["team"]["id"],
-        project_id=data["project"]["id"] if data["project"] else None,
+        project_id=data["project"]["id"] if data.get("project") else None,
     )
-
-
-def _done(payload: dict[str, Any]) -> dict[str, Any]:
-    if not payload["success"]:
-        raise LinearError("Linear did not complete the action.")
-    return payload

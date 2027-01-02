@@ -37,14 +37,25 @@ def clone(url: str, folder: Path) -> None:
 
 
 def start_branch(folder: Path, branch: str, base: str) -> None:
-    """Move to a branch, created from the newest base unless it already exists."""
+    """Move to a branch, created from the newest base unless it already exists.
+
+    It also brings what the user sent to the branch, and stops if the two went apart.
+    """
     _check_branch(branch)
     _git(folder, *LOGIN, "fetch", "--quiet", "origin")
     for existing in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"):
         if _exists(folder, existing):
             _git(folder, "switch", "--quiet", branch)
+            if _exists(folder, f"refs/remotes/origin/{branch}"):
+                _git(folder, "merge", "--quiet", "--ff-only", f"origin/{branch}")
             return
     _git(folder, "switch", "--quiet", "--no-track", "--create", branch, f"origin/{base}")
+
+
+def open_base(folder: Path, base: str) -> None:
+    """Show the newest base, as it is on GitHub. What was not committed here is lost."""
+    _git(folder, *LOGIN, "fetch", "--quiet", "origin")
+    _git(folder, "switch", "--quiet", "--discard-changes", "--detach", f"origin/{base}")
 
 
 def commit(folder: Path, message: str) -> bool:
@@ -61,6 +72,28 @@ def push(folder: Path, branch: str) -> None:
     """Send the branch. It never forces, so it cannot erase someone else's commits."""
     _check_branch(branch)
     _git(folder, *LOGIN, "push", "--quiet", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
+
+
+def files(folder: Path) -> list[str]:
+    """The files a commit would have: no ignored and no deleted ones."""
+    listed = _git(folder, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    return sorted({name for name in listed.split("\0") if name and _present(folder / name)})
+
+
+def restore(folder: Path, paths: tuple[str, ...]) -> list[str]:
+    """Put these paths back as in the last commit. Return what had been changed."""
+    added = _git(folder, "ls-files", "-z", "--others", "--", *paths).split("\0")
+    changed = _git(folder, "diff", "-z", "--name-only", "HEAD", "--", *paths).split("\0")
+    added, changed = [name for name in added if name], [name for name in changed if name]
+    for name in added:
+        (folder / name).unlink()
+    if changed:
+        _git(folder, "checkout", "--quiet", "HEAD", "--", *changed)
+    return sorted({*added, *changed})
+
+
+def _present(path: Path) -> bool:
+    return path.is_file() or path.is_symlink()
 
 
 def _check_branch(branch: str) -> None:

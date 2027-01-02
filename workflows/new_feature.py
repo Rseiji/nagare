@@ -1,16 +1,21 @@
-"""A new feature in a new repository. For now it ends once the design is chosen."""
+"""A new feature in a new repository, from the card to the last merge."""
 
+import ast
 import re
+import shutil
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from workflows import spec
-from workflows.engine.agent import AgentReply
+from workflows.engine import git
+from workflows.engine.agent import MODELS, AgentReply, Level
 from workflows.engine.flow import (
     Ask,
     Context,
     Done,
+    Failed,
     FlowError,
     Outcome,
     Redo,
@@ -18,12 +23,21 @@ from workflows.engine.flow import (
     Stop,
     Workflow,
 )
-from workflows.engine.linear import Linear, read_key
+from workflows.engine.github import GitHub, PullRequest
+from workflows.engine.linear import Linear, connect
+from workflows.python_project import PythonProject, bad_library
 
 SKILLS = Path(__file__).resolve().parent.parent / "skills"
 
 WORKING = "In Progress"
 WAITING = "In Review"
+FINISHED = "Done"
+
+MAX_ROUNDS = 3
+"""How often the user can ask for changes in the same pull request."""
+MAX_PARTS = 10
+
+DECISIONS = {"include": "Accepted", "ignore": "Do not do", "later": "Left for later, do not do"}
 
 _TEXT = {"type": "string", "minLength": 1}
 
@@ -57,6 +71,40 @@ DESIGN_SCHEMA = {
     "required": ["options", "recommended", "reason"],
 }
 
+SPLIT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "parts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": MAX_PARTS,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": _TEXT,
+                    "description": _TEXT,
+                    "criteria": {"type": "array", "minItems": 1, "items": {"type": "integer"}},
+                    "level": {"enum": list(MODELS)},
+                    "reason": _TEXT,
+                },
+                "required": ["title", "description", "criteria", "level", "reason"],
+            },
+        }
+    },
+    "required": ["parts"],
+}
+
+
+class Project(Protocol):
+    """What the workflow needs to know about the kind of project it creates."""
+
+    command: str
+    protected: tuple[str, ...]
+
+    def set_up(self, folder: Path, name: str, libraries: list[str]) -> None: ...
+
+    def check(self, folder: Path, extra: dict[str, str] | None = None) -> str | None: ...
+
 
 def skill(name: str) -> str:
     """The text of a skill, without the header that only the chat uses."""
@@ -74,14 +122,158 @@ def check(text: str, repository: str | None) -> None:
         raise FlowError("Give the name of the new repository with --repository.")
 
 
-def build(linear: Callable[[], Linear]) -> Workflow:
-    """Create the workflow. `linear` opens the connection when a step needs it."""
+class NewFeature:
+    """The steps, in order. Each one checks what exists before it creates something."""
 
-    def read_card(context: Context) -> Outcome:
-        card = linear().card(context.card)
+    def __init__(self, linear: Callable[[], Linear], github: GitHub, project: Project):
+        self._linear = linear
+        self._github = github
+        self._project = project
+
+    def workflow(self) -> Workflow:
+        return Workflow("new-feature", self._steps, check)
+
+    def _steps(self, results: dict[str, Any]) -> list[Step]:
+        steps = [
+            Step("read-card", "Read the card", "the script checks the card", self.read_card),
+            Step(
+                "approve-spec",
+                "Approve the spec",
+                "you decide if the work starts",
+                self.approve_spec,
+            ),
+            Step(
+                "publish-spec",
+                "Save the spec",
+                "the script writes the spec in the card",
+                self.publish_spec,
+            ),
+            Step(
+                "design",
+                "Design",
+                "an agent proposes two designs",
+                self.design,
+                corrected_by="design",
+            ),
+            Step(
+                "choose-design",
+                "Choose the design",
+                "you pick one of the two",
+                self.choose_design,
+                corrected_by="design",
+            ),
+            Step(
+                "publish-design",
+                "Save the design",
+                "the script writes your choice in the card",
+                self.publish_design,
+            ),
+            Step(
+                "create-repository",
+                "Create the repository",
+                "the script creates it, private, and installs the libraries",
+                self.create_repository,
+            ),
+            Step("base", "Build the base", "an agent sets up the minimal project", self.base),
+            Step(
+                "check-base",
+                "Check the base",
+                "the script runs style, types and tests",
+                self.check_base,
+                corrected_by="base",
+            ),
+            Step(
+                "publish-base",
+                "Open the pull request of the base",
+                "the script sends the work to GitHub",
+                self.publish_base,
+            ),
+            Step(
+                "merge-base",
+                "Review the base",
+                "you review and merge the pull request",
+                self.merge_base,
+                corrected_by="base",
+            ),
+            Step(
+                "split",
+                "Split the feature",
+                "an agent splits the spec into parts",
+                self.split,
+                corrected_by="split",
+            ),
+            Step(
+                "publish-parts",
+                "Save the parts",
+                "the script creates a subtask for each part",
+                self.publish_parts,
+            ),
+        ]
+        # The parts are only known after the split.
+        for number, part in enumerate(results.get("split", {}).get("parts", []), start=1):
+            steps += self._steps_of_part(number, part["title"])
+        return [
+            *steps,
+            Step(
+                "final-check",
+                "Check the whole feature",
+                "the script tests every criterion in what you merged",
+                self.final_check,
+            ),
+            Step("finish", "Finish", "the script closes the card", self.finish),
+        ]
+
+    def _steps_of_part(self, number: int, title: str) -> list[Step]:
+        name = f"part-{number}"
+        return [
+            Step(
+                f"{name}-start",
+                f"Start part {number}",
+                f"the script prepares: {title}",
+                partial(self.start_part, number),
+            ),
+            Step(
+                f"{name}-tests",
+                f"Write the tests of part {number}",
+                "an agent turns the criteria into tests",
+                partial(self.write_tests, number),
+                corrected_by=f"{name}-tests",
+            ),
+            Step(
+                f"{name}-work",
+                f"Build part {number}",
+                "another agent implements it, without seeing those tests",
+                partial(self.build_part, number),
+            ),
+            Step(
+                f"{name}-check",
+                f"Check part {number}",
+                "the script runs style, types, tests and the criteria",
+                partial(self.check_part, number),
+                corrected_by=f"{name}-work",
+            ),
+            Step(
+                f"{name}-publish",
+                f"Open the pull request of part {number}",
+                "the script sends the work to GitHub",
+                partial(self.publish_part, number),
+            ),
+            Step(
+                f"{name}-merge",
+                f"Review part {number}",
+                "you review and merge the pull request",
+                partial(self.merge_part, number),
+                corrected_by=f"{name}-work",
+            ),
+        ]
+
+    # From the card to the approved design.
+
+    def read_card(self, context: Context) -> Outcome:
+        card = self._linear().card(context.card)
         return Done({"title": card.title, "original": spec.original_request(card.description)})
 
-    def approve_spec(context: Context) -> Outcome:
+    def approve_spec(self, context: Context) -> Outcome:
         if context.answer is None:
             return Ask(
                 f"Do you approve this spec for {context.card.upper()}?\n"
@@ -93,77 +285,474 @@ def build(linear: Callable[[], Linear]) -> Workflow:
             return Stop(context.answer.note or "The spec was rejected.")
         return Done()
 
-    def publish_spec(context: Context) -> Outcome:
+    def publish_spec(self, context: Context) -> Outcome:
         original = context.result("read-card")["original"]
-        connection = linear()
-        card = connection.card(context.card)
-        connection.describe(card, spec.card_text(context.spec, original))
-        connection.move(card, WORKING)
+        linear = self._linear()
+        card = linear.card(context.card)
+        linear.describe(card, spec.card_text(context.spec, original))
+        linear.move(card, WORKING)
         return Done()
 
-    def design(context: Context) -> Outcome:
+    def design(self, context: Context) -> Outcome:
         prompt = f"{skill('nagare-design')}\n\n# The approved spec\n\n{context.spec}"
-        if context.answer:
-            if context.answer.choice == "stop":
-                return Stop(context.answer.note or "Stopped during the design.")
-            if context.answer.note:
-                prompt += f"\n\n# The user answered\n\n{context.answer.note}"
-        reply = context.ask_agent(
-            prompt, "complex", context.folder("design"), data_schema=DESIGN_SCHEMA
-        )
-        if reply.status != "done":
-            return _ask_about(reply)
+        reply = _ask_agent(context, prompt, "complex", "design", data_schema=DESIGN_SCHEMA)
+        if not isinstance(reply, AgentReply):
+            return reply
         if len(reply.data["options"]) != 2 or reply.data["recommended"] not in (1, 2):
-            raise ValueError("The agent did not give two options and a recommendation.")
+            return Failed("It needs two options and a recommendation.")
+        names = [item["name"] for option in reply.data["options"] for item in option["libraries"]]
+        bad = [name for name in names if bad_library(name)]
+        if bad:
+            return Failed(f"These are not plain package names, as PyPI writes them: {bad}.")
         return Done(reply.data)
 
-    def choose_design(context: Context) -> Outcome:
+    def choose_design(self, context: Context) -> Outcome:
         proposal = context.result("design")
-        connection = linear()
-        card = connection.card(context.card)
+        linear = self._linear()
+        card = linear.card(context.card)
         if context.answer is None:
-            connection.move(card, WAITING)
+            linear.move(card, WAITING)
             return _ask_for_design(proposal)
-        connection.move(card, WORKING)
+        linear.move(card, WORKING)
         if context.answer.choice == "redo":
             return Redo(context.answer.note or "The user wants two different options.")
         return Done(proposal["options"][int(context.answer.choice) - 1])
 
-    def publish_design(context: Context) -> Outcome:
-        text = spec.card_text(
-            context.spec,
-            context.result("read-card")["original"],
-            spec.design_text(context.result("choose-design")),
-        )
-        connection = linear()
-        connection.describe(connection.card(context.card), text)
+    def publish_design(self, context: Context) -> Outcome:
+        linear = self._linear()
+        linear.describe(linear.card(context.card), self._card_text(context))
         return Done()
 
-    steps = [
-        Step("read-card", "Read the card", "the script checks the card in Linear", read_card),
-        Step("approve-spec", "Approve the spec", "you decide if the work starts", approve_spec),
-        Step(
-            "publish-spec", "Save the spec", "the script writes the spec in the card", publish_spec
-        ),
-        Step("design", "Design", "an agent proposes two designs", design),
-        Step(
-            "choose-design",
-            "Choose the design",
-            "you pick one of the two",
-            choose_design,
-            corrected_by="design",
-        ),
-        Step(
-            "publish-design",
-            "Save the design",
-            "the script writes your choice in the card",
-            publish_design,
-        ),
+    def _card_text(self, context: Context) -> str:
+        """What the card should say now, with the changes the user agreed to."""
+        original = context.result("read-card")["original"]
+        return spec.card_text(context.spec, original, _design(context), _changes(context))
+
+    # The base of the project.
+
+    def create_repository(self, context: Context) -> Outcome:
+        repository = self._github.create_repository(context.repository, context.run_id)
+        folder = context.folder("project")
+        git.clone(repository.clone_url, folder)
+        git.start_branch(folder, _base_branch(context), repository.default_branch)
+        libraries = [item["name"] for item in context.result("choose-design")["libraries"]]
+        self._project.set_up(folder, context.repository, libraries)
+        git.commit(folder, "chore: add the check and its settings")
+        return Done(
+            {"name": repository.full_name, "main": repository.default_branch},
+            f"Created https://github.com/{repository.full_name}",
+        )
+
+    def base(self, context: Context) -> Outcome:
+        self._start_branch(context, _base_branch(context))
+        prompt = _task(context, "nagare-base")
+        reply = self._ask_to_edit(context, prompt, "medium")
+        if not isinstance(reply, AgentReply):
+            return reply
+        return Done({"notes": reply.summary}, reply.summary)
+
+    def check_base(self, context: Context) -> Outcome:
+        error = self._check(context)
+        return Failed(error) if error else Done(summary="Style, types and tests passed.")
+
+    def publish_base(self, context: Context) -> Outcome:
+        card = self._linear().card(context.card)
+        body = (
+            f"The minimal project for [{card.code}]({card.url}), before the feature itself.\n\n"
+            "The script checked style, types and tests.\n\n"
+            f"## Notes of the agent, not checked\n\n{context.result('base')['notes']}\n"
+        )
+        return self._publish(context, _base_branch(context), "chore: set up the project", body)
+
+    def merge_base(self, context: Context) -> Outcome:
+        return self._wait_for_merge(context, context.result("publish-base"))
+
+    # The parts.
+
+    def split(self, context: Context) -> Outcome:
+        prompt = _task(context, "nagare-split")
+        self._start_branch(context, _base_branch(context))
+        reply = _ask_agent(context, prompt, "complex", "project", data_schema=SPLIT_SCHEMA)
+        if not isinstance(reply, AgentReply):
+            return reply
+        parts = reply.data["parts"]
+        error = _wrong_split(parts, len(spec.parse(context.spec).criteria))
+        if error:
+            return Failed(error)
+        lines = [
+            f"{number}. {part['title']} ({part['level']}, {MODELS[part['level']]})"
+            for number, part in enumerate(parts, start=1)
+        ]
+        return Done({"parts": parts}, "The parts:\n      " + "\n      ".join(lines))
+
+    def publish_parts(self, context: Context) -> Outcome:
+        linear = self._linear()
+        feature = linear.card(context.card)
+        criteria = spec.parse(context.spec).criteria
+        cards = []
+        for number, part in enumerate(context.result("split")["parts"], start=1):
+            card = linear.create_subtask(
+                feature,
+                context.run_id,
+                f"part-{number}",
+                part["title"],
+                spec.part_text(part, criteria, MODELS[part["level"]]),
+            )
+            cards.append({"code": card.code, "url": card.url})
+        return Done({"cards": cards}, "Created " + ", ".join(card["code"] for card in cards))
+
+    # Each part, from its tests to the merge.
+
+    def start_part(self, number: int, context: Context) -> Outcome:
+        linear = self._linear()
+        feature = linear.card(context.card)
+        if context.answer and context.answer.choice == "stop":
+            return Stop(context.answer.note or "Stopped because the card changed.")
+        if not context.answer and not spec.same_text(feature.description, self._card_text(context)):
+            linear.move(feature, WAITING)
+            return Ask(
+                f"The text of {feature.code} changed in Linear after you approved it. "
+                "The agents only follow the approved one.",
+                {"keep": "Continue with what was approved", "stop": "End the run"},
+            )
+        linear.move(feature, WORKING)
+        linear.move(linear.card(_part_card(context, number)["code"]), WORKING)
+        self._start_branch(context, _part_branch(context, number))
+        return Done()
+
+    def write_tests(self, number: int, context: Context) -> Outcome:
+        """The agent works on another copy, and only its file of tests is kept."""
+        part = _part(context, number)
+        file = _tests_file(number)
+        copy = context.folder(f"tests-{number}")
+        shutil.rmtree(copy)
+        project = context.folder("project")
+        for name in git.files(project):
+            (copy / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(project / name, copy / name, follow_symlinks=False)
+        numbers = ", ".join(str(criterion) for criterion in sorted(part["criteria"]))
+        prompt = (
+            f"{_task(context, 'nagare-acceptance')}\n\n{_part_text(context, number)}\n\n"
+            f"Write the tests of the criteria {numbers} in `{file}`."
+        )
+        reply = _ask_agent(context, prompt, "medium", copy.name, can_edit=True)
+        if not isinstance(reply, AgentReply):
+            return reply
+        path = copy / file
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        error = _wrong_tests(text, part["criteria"])
+        return Failed(f"{file}: {error}") if error else Done({"text": text}, reply.summary)
+
+    def build_part(self, number: int, context: Context) -> Outcome:
+        answer = context.answer
+        if answer and answer.choice in ("include", "ignore", "later"):
+            self._record_decision(context, number)
+            if answer.choice == "include":
+                # The tests were written before this change, so they come again.
+                change = _describe_decision(context.decisions[-1])
+                return Redo(f"The user accepted a change: {change}", f"part-{number}-tests")
+        self._start_branch(context, _part_branch(context, number))
+        prompt = f"{_task(context, 'nagare-implement')}\n\n{_part_text(context, number)}"
+        reply = self._ask_to_edit(context, prompt, _part(context, number)["level"], building=True)
+        if not isinstance(reply, AgentReply):
+            return reply
+        return Done({"notes": reply.summary}, reply.summary)
+
+    def check_part(self, number: int, context: Context) -> Outcome:
+        tests = context.result(f"part-{number}-tests")["text"]
+        error = self._check(context, {_tests_file(number): tests})
+        if error:
+            return Failed(error)
+        return Done(summary="Style, types, tests and the criteria of this part passed.")
+
+    def publish_part(self, number: int, context: Context) -> Outcome:
+        part = _part(context, number)
+        path = context.folder("project") / _tests_file(number)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(context.result(f"part-{number}-tests")["text"], encoding="utf-8")
+        card = _part_card(context, number)
+        criteria = spec.parse(context.spec).criteria
+        lines = [f"- [x] {i}. {criteria[i - 1]}" for i in sorted(part["criteria"])]
+        notes = context.result(f"part-{number}-work")["notes"]
+        body = (
+            f"Part {number} of {len(context.result('split')['parts'])} of the feature, from "
+            f"[{card['code']}]({card['url']}).\n\n{part['description']}\n\n"
+            f"## Acceptance criteria\n\n" + "\n".join(lines) + "\n\n"
+            "The script checked style, types, tests and these criteria. Another agent wrote their "
+            f"tests from the spec, in `{_tests_file(number)}`, before the code.\n\n"
+            f"## Notes of the agent, not checked\n\n{notes}\n"
+        )
+        return self._publish(context, _part_branch(context, number), f"feat: {part['title']}", body)
+
+    def merge_part(self, number: int, context: Context) -> Outcome:
+        published = context.result(f"part-{number}-publish")
+        return self._wait_for_merge(context, published, _part_card(context, number)["code"])
+
+    # The end.
+
+    def final_check(self, context: Context) -> Outcome:
+        """Check what is on GitHub now. If it fails, the user fixes it there and tries again."""
+        folder = context.folder("project")
+        git.open_base(folder, context.result("create-repository")["main"])
+        count = len(context.result("split")["parts"])
+        files = [_tests_file(number) for number in range(1, count + 1)]
+        missing = [file for file in files if not (folder / file).is_file()]
+        if missing:
+            return Failed(f"These acceptance tests are not in the project: {', '.join(missing)}.")
+        error = self._check(context)
+        if error:
+            return Failed(error)
+        total = len(spec.parse(context.spec).criteria)
+        return Done(summary=f"Style, types, tests and the {total} criteria passed after the merge.")
+
+    def finish(self, context: Context) -> Outcome:
+        self._move(context.card, FINISHED)
+        totals = context.totals
+        later = sum(decision["choice"] == "later" for decision in context.decisions)
+        lines = [
+            f"{context.card.upper()} is done: https://github.com/"
+            f"{context.result('create-repository')['name']}",
+            f"Parts merged: {len(context.result('split')['parts'])}",
+            f"Time, with the waiting: {totals['hours']:.1f} hours",
+            f"Agents: {totals['calls']} calls, about US$ {totals['cost_usd']:.2f}",
+            f"Checks that failed: {totals['failed_checks']}",
+            f"Times you asked for changes: {totals['redone']}",
+            f"Cards left for later: {later}",
+        ]
+        return Done(summary="\n      ".join(lines))
+
+    # What several steps share.
+
+    def _record_decision(self, context: Context, number: int) -> None:
+        """Write in Linear what the user decided about work outside the plan."""
+        linear = self._linear()
+        feature = linear.card(context.card)
+        decision = context.decisions[-1]
+        text = _describe_decision(decision)
+        name = f"part-{number}-decision-{len(context.decisions)}"
+        if decision["choice"] == "include":
+            linear.describe(feature, self._card_text(context))
+        elif decision["choice"] == "ignore":
+            linear.comment(feature, context.run_id, name, f"Left out by the user: {text}")
+        else:
+            title = decision["subject"].splitlines()[0][:80]
+            linear.create_subtask(feature, context.run_id, name, title, text)
+        linear.move(feature, WORKING)
+        linear.move(linear.card(_part_card(context, number)["code"]), WORKING)
+
+    def _start_branch(self, context: Context, branch: str) -> None:
+        main = context.result("create-repository")["main"]
+        git.start_branch(context.folder("project"), branch, main)
+
+    def _ask_to_edit(
+        self, context: Context, prompt: str, level: Level, building: bool = False
+    ) -> AgentReply | Outcome:
+        return _ask_agent(
+            context,
+            prompt,
+            level,
+            "project",
+            building=building,
+            can_edit=True,
+            check_command=self._project.command,
+        )
+
+    def _check(self, context: Context, extra: dict[str, str] | None = None) -> str | None:
+        folder = context.folder("project")
+        changed = git.restore(folder, self._project.protected)
+        if changed:
+            return f"These files cannot change, and were put back: {', '.join(changed)}."
+        return self._project.check(folder, extra)
+
+    def _publish(self, context: Context, branch: str, title: str, body: str) -> Outcome:
+        folder = context.folder("project")
+        git.commit(folder, title)
+        git.push(folder, branch)
+        repository = context.result("create-repository")
+        pull = self._github.open_pull_request(
+            repository["name"], branch, repository["main"], title, body
+        )
+        return Done({"number": pull.number, "url": pull.url}, f"Opened {pull.url}")
+
+    def _wait_for_merge(
+        self, context: Context, published: dict[str, Any], part: str | None = None
+    ) -> Outcome:
+        """Only GitHub says that the user approved. Their answer just makes the script look."""
+        answer = context.answer
+        if answer and answer.choice == "stop":
+            return Stop(answer.note or "Stopped during the review.")
+        name = context.result("create-repository")["name"]
+        pull = self._github.pull_request(name, published["number"])
+        if pull.state == "merged":
+            self._move(context.card, WORKING)
+            if part:
+                self._move(part, FINISHED)
+            return Done(summary=f"{pull.url} was merged.")
+        changes = answer and answer.choice == "changes" and answer.note
+        for code in [context.card, part]:
+            if code:
+                self._move(code, WORKING if changes else WAITING)
+        return Redo(answer.note) if changes else _ask_for_review(pull, context)
+
+    def _move(self, code: str, state: str) -> None:
+        linear = self._linear()
+        linear.move(linear.card(code), state)
+
+
+def build(linear: Callable[[], Linear], github: GitHub, project: Project) -> Workflow:
+    """Create the workflow. `linear` opens the connection when a step needs it."""
+    return NewFeature(linear, github, project).workflow()
+
+
+def _base_branch(context: Context) -> str:
+    return f"chore/{context.card}-base"
+
+
+def _design(context: Context) -> str:
+    return spec.design_text(context.result("choose-design"))
+
+
+def _task(context: Context, name: str) -> str:
+    """What every agent after the design receives."""
+    text = f"{skill(name)}\n\n# The approved spec\n\n{context.spec}\n\n"
+    if context.decisions:
+        lines = [
+            f"- {DECISIONS[decision['choice']]}: {_describe_decision(decision)}"
+            for decision in context.decisions
+            if decision["choice"] in DECISIONS
+        ]
+        text += "# What the user decided during the work\n\n" + "\n".join(lines) + "\n\n"
+    return text + _design(context)
+
+
+def _describe_decision(decision: dict[str, Any]) -> str:
+    text = " ".join(decision["subject"].split())
+    return f"{text} (note of the user: {decision['note']})" if decision["note"] else text
+
+
+def _changes(context: Context) -> str:
+    accepted = [
+        f"- {_describe_decision(decision)}"
+        for decision in context.decisions
+        if decision["choice"] == "include"
     ]
-    return Workflow("new-feature", lambda results: steps, check)
+    return "\n".join(["## Changes accepted during the work", "", *accepted]) if accepted else ""
 
 
-def _ask_about(reply: AgentReply) -> Ask:
+def _part(context: Context, number: int) -> dict[str, Any]:
+    return context.result("split")["parts"][number - 1]
+
+
+def _part_card(context: Context, number: int) -> dict[str, str]:
+    return context.result("publish-parts")["cards"][number - 1]
+
+
+def _part_branch(context: Context, number: int) -> str:
+    return f"feat/{_part_card(context, number)['code'].lower()}-part-{number}"
+
+
+def _tests_file(number: int) -> str:
+    return f"tests/acceptance/test_part_{number}.py"
+
+
+def _part_text(context: Context, number: int) -> str:
+    """The part to build, and the others only by their titles."""
+    part = _part(context, number)
+    criteria = spec.parse(context.spec).criteria
+    others = [
+        f"- part {i}, {'done' if i < number else 'later'}: {other['title']}"
+        for i, other in enumerate(context.result("split")["parts"], start=1)
+        if i != number
+    ]
+    lines = [f"# Your part: {part['title']}", "", part["description"], "", "Criteria:", ""]
+    lines += [f"{i}. {criteria[i - 1]}" for i in sorted(part["criteria"])]
+    if others:
+        lines += ["", "The other parts, which are not yours:", "", *others]
+    return "\n".join(lines)
+
+
+def _wrong_tests(text: str, criteria: list[int]) -> str | None:
+    """Each criterion needs a test with its number. Running them comes later."""
+    if not text.strip():
+        return "the file was not written."
+    try:
+        tree = ast.parse(text)
+    except SyntaxError as error:
+        return f"it is not valid Python: {error}."
+    names = [node.name for node in tree.body if isinstance(node, ast.FunctionDef)]
+    missing = [
+        number
+        for number in sorted(criteria)
+        if not any(name.startswith(f"test_criterion_{number}_") for name in names)
+    ]
+    if missing:
+        return f"there is no function test_criterion_<number>_... for the criteria {missing}."
+    if re.search(r"\b(skip|skipif|xfail|importorskip)\b", text):
+        return "a test cannot be skipped or expected to fail."
+    return None
+
+
+def _ask_agent(
+    context: Context,
+    prompt: str,
+    level: Level,
+    folder: str,
+    building: bool = False,
+    **options: Any,
+) -> AgentReply | Outcome:
+    """Call an agent. If it did not finish, return the question or the end instead."""
+    if context.answer:
+        if context.answer.choice == "stop":
+            return Stop(context.answer.note or "Stopped by the user.")
+        if context.answer.note:
+            prompt += f"\n\n# The user answered\n\n{context.answer.note}"
+    reply = context.ask_agent(prompt, level, context.folder(folder), **options)
+    return reply if reply.status == "done" else _ask_about(reply, building)
+
+
+def _wrong_split(parts: list[dict[str, Any]], total: int) -> str | None:
+    """Every criterion must be completed by exactly one part."""
+    used = sorted(number for part in parts for number in part["criteria"])
+    expected = list(range(1, total + 1))
+    if used == expected and all(part["criteria"] for part in parts):
+        return None
+    return (
+        f"Each criterion, from 1 to {total}, must be in exactly one part, and each part needs "
+        f"at least one. The parts have: {[part['criteria'] for part in parts]}."
+    )
+
+
+def _ask_for_review(pull: PullRequest, context: Context) -> Ask:
+    text = f"Review the pull request and merge it on GitHub: {pull.url}"
+    if pull.state == "closed":
+        text += "\nIt was closed without a merge. Reopen it on GitHub to continue."
+    elif context.answer and context.answer.choice == "merged":
+        text += "\nGitHub says it was not merged yet."
+    elif context.answer and context.answer.choice == "changes":
+        text += "\nTo ask for changes, say what has to change in the note."
+    options = {"merged": "I merged it"}
+    if context.rounds < MAX_ROUNDS:
+        options["changes"] = "Ask for changes, described in your note"
+    else:
+        text += (
+            f"\nIt already had {MAX_ROUNDS} rounds of changes. That usually means a problem in the "
+            "spec or in the design. Merge it, change the branch yourself or end the run."
+        )
+    return Ask(text, options | {"stop": "End the run"})
+
+
+def _ask_about(reply: AgentReply, building: bool = False) -> Ask:
+    if building and reply.status == "off_script":
+        return Ask(
+            f"The agent says the work has to go beyond what you approved:\n{reply.summary}",
+            {
+                "include": "Add it to the spec in the card, and do it now",
+                "ignore": "Do not do it, and leave a comment in the card",
+                "later": "Create a card for it, and continue without it",
+                "stop": "End the run",
+            },
+            subject=reply.summary.strip() or "a change that was not described",
+        )
     problem = "cannot finish" if reply.status == "stuck" else "needs to go beyond the spec"
     return Ask(
         f"The agent says it {problem}:\n{reply.summary}",
@@ -185,4 +774,4 @@ def _ask_for_design(proposal: dict[str, Any]) -> Ask:
     )
 
 
-WORKFLOW = build(lambda: Linear(read_key()))
+WORKFLOW = build(connect, GitHub(), PythonProject())

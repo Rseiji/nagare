@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
 
-The project is in early development. The `new-feature` workflow goes from the spec to the chosen design. It does not create the repository or write code yet. Run these checks before you call a change done; GitHub runs the same ones:
+The project is in early development. The `new-feature` workflow is complete, from the card to Done, but it has not run on a real project yet. The GitHub and Linear actions were tried on the real services, but only one by one. Run these checks before you call a change done; GitHub runs the same ones:
 
 ```bash
 uv run ruff format --check .
@@ -16,11 +16,11 @@ Some tests open the real Claude Code and use the subscription, so they are skipp
 NAGARE_REAL_AGENT=1 uv run pytest tests/test_claude_real.py
 ```
 
-They need Linux or WSL, with `bubblewrap` and `socat` installed.
+They need Linux or WSL, with `bubblewrap` and `socat` installed. The tests in `tests/test_python_project.py` need `bubblewrap` too. GitHub skips them, so run them here when you change `sandbox.py` or `python_project.py`.
 
 The engine uses only the Python 3.12 standard library. Ruff and pytest are for development.
 
-Implementation order: first the workflow for a new feature in a new repository, then the hooks (`configure` and the adapters).
+Implementation order: the workflow for a new feature in a new repository was built first. The hooks (`configure` and the adapters) come next.
 
 ## Folder structure
 
@@ -37,13 +37,14 @@ nagare/
 │   ├── template.json         starting point for a new integration
 │   └── integrations/         one manifest per service, such as linear.json
 ├── scripts/
-│   └── nagare.py             the command: start, next, run, answer and status
+│   └── nagare.py             the command: login, start, next, run, answer and status
 ├── skills/                   how the chat and the agents do each step
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
-    ├── engine/               steps, limits, saved state, agent, git, GitHub and Linear
+    ├── engine/               steps, limits, saved state, agent, sandbox, git, GitHub, MCP and Linear
     ├── example.py            small flow with a fake agent
     ├── new_feature.py        the steps of a new feature in a new repository
+    ├── python_project.py     the Python project it creates, and its check
     └── spec.py               format of the spec and of the card
 ```
 
@@ -85,10 +86,11 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Final rules are written directly in each tool's hooks file. There is no separate permissions file and no runtime command that evaluates them.
 - Agents opened by the script read, edit, test and lint only inside an isolated copy of the project. Commits, GitHub, pull requests and Linear belong to the script.
 - A failed check gets at most two corrections, and the second uses a more capable model. After that, the flow stops and calls the user.
+- Code written by an agent only runs in the sandbox, also when the script checks it. The script installs the libraries, and only the ones in the approved design.
 - The script decides by what it checks itself. The agent's summary is only shown to the user.
 - The engine gives an agent the least it needs: a copy of the project, the file tools, one check command, no network and no connections. Nothing in `.git` or `.claude` may change, because it could run outside the sandbox later.
 - The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
-- The Linear key stays in `~/.config/nagare/linear.key`, readable only by the user. Never print it, log it or pass it to an agent.
+- The script uses Linear through its official MCP server. The access the user gave in the browser stays in `~/.config/nagare/linear.json`, readable only by the user. Never print it, log it or pass it to an agent.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule in `.claude/settings.json` asks for a click each time; do not remove it or add a rule that allows the command.
 
@@ -100,11 +102,28 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The sections of a spec are recognized by their order. Swapped sections pass the check.
 - The script replaces the text of the card. It keeps what was there when the run started, but an edit made during the run is lost.
 - Two designs can still be almost the same. Only the user can tell.
-- The actions that write to Linear were only tested against a small fake server. Their queries follow its public schema. The ones for GitHub were also run by hand on a real private repository.
+- The automatic tests use fake versions of GitHub and Linear. The real services were only tried by hand, on a private repository and on a test card.
+- The names and the answers of Linear's MCP actions can change without notice. Then the script stops until it is adapted.
+- The access to Linear covers everything the user can do there, also deleting. Its limits exist only in this code.
+- If the access to Linear cannot be renewed, the flow stops until the user logs in again.
+- Cards and comments created in Linear end with a mark, which the script uses to avoid duplicates. If the user removes the mark, or deletes the comment, repeating that step creates it again.
 - The script uses the user's whole `gh` login, so its limits exist only in this code.
 - A repository is recognized as ours by its description. If the user edits it before the run saves the step, the script stops as if the name were taken.
 - Linear may rewrite the Markdown it receives, so comparing a card with the saved spec can show a difference that nobody made.
-- The check command runs without network and cannot read the home folder. A tool installed there, such as `uv` or a Python it downloaded, does not work inside it yet.
+- The check command runs without network and cannot read the home folder, so the projects use `/usr/bin/python3`. A feature that needs the network can only be tested with a fake one.
+- The libraries come from names an agent wrote and the user approved. A wrong name that exists on PyPI is installed. Packages that run their own code to install are refused.
+- The check undoes changes in its own files, and ignores the usual ways around it. An agent could still write a weak test, or silence a rule in the code.
+- The created projects have no check on GitHub, only the one on this machine.
+- An agent step that was interrupted continues from the files it left, and not from a clean copy.
+- Who builds a part does not see its acceptance tests, but the two agents can still read the spec in the same wrong way.
+- The script checks that each criterion has a test with its number, not that the test is good. A test that always passes is accepted.
+- An agent may not say that it went beyond the spec. The user only sees it in the pull request.
+- If a vague design makes the acceptance tests wrong, the corrections are spent on code that was right.
+- A change the user asks for in a pull request can go against an acceptance test. Then the check fails until the user is called.
+- The comparison of the card with the approved spec ignores punctuation, so a small edit in it may pass.
+- What the user merged is only checked as a whole at the end. If that fails, the user fixes it on GitHub, because no agent works after the last merge.
+- The run ends when the card goes to Done. Cards left for later stay open under it.
+- The script does not know if a part is too big or has the wrong level. The user only sees it in the list or in the pull request.
 - With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.
 - What a used-up subscription looks like was inferred from the format of its events. It has not been seen in a real run.
 - A call that passes the time limit records no usage, so the spending total is lower than the real one.

@@ -4,7 +4,16 @@ import subprocess
 
 import pytest
 
-from workflows.engine.git import GitError, clone, commit, push, start_branch
+from workflows.engine.git import (
+    GitError,
+    clone,
+    commit,
+    files,
+    open_base,
+    push,
+    restore,
+    start_branch,
+)
 
 
 def git(folder, *arguments):
@@ -131,3 +140,55 @@ def test_a_hook_left_in_the_copy_does_not_run(copy, tmp_path):
     (copy / "new.txt").write_text("x")
     assert commit(copy, "feat: x")
     assert not (tmp_path / "ran").exists()
+
+
+def test_what_the_user_sent_to_the_branch_is_kept(remote, copy, tmp_path):
+    other = tmp_path / "other"
+    clone(str(remote), other)
+    start_branch(copy, "feat/x", "main")
+    (copy / "new.txt").write_text("x")
+    commit(copy, "feat: x")
+    push(copy, "feat/x")
+    start_branch(other, "feat/x", "main")
+    (other / "fix.txt").write_text("by the user")
+    commit(other, "fix: y")
+    push(other, "feat/x")
+    start_branch(copy, "feat/x", "main")
+    assert (copy / "fix.txt").exists()
+
+
+def test_protected_files_go_back_to_the_last_commit(copy):
+    start_branch(copy, "feat/x", "main")
+    (copy / "safe").mkdir()
+    (copy / "safe/one.txt").write_text("1")
+    (copy / "safe/two.txt").write_text("2")
+    (copy / "check.py").write_text("ok")
+    commit(copy, "feat: x")
+    protected = ("check.py", "safe", "missing.txt")
+    assert restore(copy, protected) == []
+
+    (copy / "check.py").write_text("cheat")
+    (copy / "safe/one.txt").unlink()
+    (copy / "safe/ação nova.txt").write_text("x")
+    (copy / "free.txt").write_text("x")
+    assert restore(copy, protected) == ["check.py", "safe/ação nova.txt", "safe/one.txt"]
+    assert (copy / "check.py").read_text() == "ok"
+    assert files(copy) == ["README.md", "check.py", "free.txt", "safe/one.txt", "safe/two.txt"]
+
+
+def test_ignored_and_deleted_files_are_not_listed(copy):
+    (copy / ".gitignore").write_text("*.log\n")
+    (copy / "a.log").write_text("x")
+    (copy / "README.md").unlink()
+    assert files(copy) == [".gitignore"]
+
+
+def test_the_newest_base_can_be_seen_again_and_again(copy, tmp_path, remote):
+    seed = tmp_path / "seed"
+    for text in ("one", "two"):
+        (seed / "README.md").write_text(text)
+        git(seed, "commit", "-q", "-a", "-m", text)
+        git(seed, "push", "-q", str(remote), "main")
+        (copy / "README.md").write_text("formatted here")
+        open_base(copy, "main")
+        assert (copy / "README.md").read_text() == text
