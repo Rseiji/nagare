@@ -5,7 +5,7 @@ Em `calc.py`, com as funções do design:
 - `calcular(texto) -> Fraction`: corta o texto em números e símbolos com uma expressão regular e confere se nada sobrou no fim. Lança `ValueError` em conta inválida.
 - `_Leitor`: guarda os pedaços e a posição. `soma` e `produto` usam laços, da esquerda para a direita. `fator` aceita um número ou um parêntese.
 - `formatar`: arredonda para 6 casas, com o empate se afastando do zero, tira os zeros do fim e nunca devolve `-0`, como no critério 4.
-- `main`: lê `sys.argv` direto, sem `argparse`, e mostra o resultado.
+- `main`: lê `sys.argv` direto, sem `argparse`, desliga o limite do Python para converter números inteiros muito longos em texto, e mostra o resultado.
 
 Testes: crie `tests/test_calc.py` com `unittest`, rodando `python calc.py` em outro processo.
 

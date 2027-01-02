@@ -72,26 +72,40 @@ Each folder in `cases/` has `case.json`, which says what was planted, `request.m
 
 Both found every mistake. Opus met its goals. **Sonnet did not meet the one of the good documents.**
 
-Some of the good documents were not good. These three complaints were checked, and they are right:
+Some of the good documents were not good. These four complaints are right. The ones about D4 and D2 were tested with the real libraries:
 
 - **P4:** the design turns off Python's limit for very long numbers, and no part of the split does it. Both reviewers saw it.
 - **D4:** the spec refuses an option that does not exist, but `argparse` accepts `--m` as `--mes` by default, and no design says so.
 - **D2:** the spec wants the saved address unchanged in `Location`, but Flask rewrites it. `http://Example.com/{a}` becomes `http://example.com/%7Ba%7D`.
 
-The other three are not decided yet:
+- **S4:** the spec does not say what to do with a quote that is never closed, or with spaces around a date or a value. This changes the totals.
 
-- **S4:** the spec does not say what to do with a quote that is never closed, or with spaces around a date or a value.
+The user decided that the other two should be only warnings:
+
 - **S2:** the request says that nothing may be written to the computer, and the spec only leaves out the history.
 - **P2:** the split puts the tests in `tests/`, and the design puts them beside the program.
 
-The documents are here as they were measured, also D2, D4 and P4. Fix those three before the next run, and do not compare their results with these.
+So Sonnet was wrong about 2 of the 16 documents that were really good.
+
+Both versions of D2, D4, P4 and S4 were corrected after this run. The text that was measured is in commit `b837e46`. D4 and P2 still use the old spec of S4 as their approved spec, so that the result of P2 stays valid.
+
+## The second run
+
+The same day, only with D2, D4, P4 and S4, after the corrections. The answers are in [`second-run/`](second-run/report.md).
+
+| Reviewer | Planted mistakes found | Good documents blocked | Cost |
+| :- | :- | :- | :- |
+| Sonnet | 4 of 4 | 0 of 4 | US$ 0.44 |
+| Opus | 4 of 4 | 0 of 4 | US$ 0.66 |
+
+With these four in the place of the old ones, Sonnet blocked 2 of 20 good documents (S2 and P2), and Opus none. **Both met their goals, but Sonnet is exactly at its limit.** It is also not constant: it complained about the folder of the tests in P4 in both runs, once as grave and once as a warning.
 
 ## Weak points
 
 - We planted the mistakes, one in each document, and they are clear. A real one can be harder to see. 20 of 20 does not promise the same in real work.
 - There are few cases: one more or one less changes the result by 5%. The same document can also have another answer each time, and this was measured once.
 - The two versions are almost equal, so this says little about a document with many problems.
-- Three of the 20 documents that a person approved had a mistake. There may be others that no reviewer saw.
+- Four of the 20 documents that a person approved had a mistake. There may be others that no reviewer saw.
 - One person reads the answers and decides what counts, and knows what was planted.
 - Claude wrote the documents, and the reviewers are also Claude. They can have the same blind spots.
 - There is no PRD and no plan here, and `nagare verify` accepts both.

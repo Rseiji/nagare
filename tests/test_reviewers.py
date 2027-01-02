@@ -140,9 +140,16 @@ def test_what_does_not_make_sense_is_refused(run):
     assert "--times" in shown
 
 
-def test_the_first_run_can_still_be_read():
-    data = json.loads((reviewers.ROOT / "first-run" / "answers.json").read_text(encoding="utf-8"))
-    assert len(data["answers"]) == 80
+@pytest.mark.parametrize(
+    ("name", "sonnet"),
+    [
+        ("first-run", "blocked 20 of 20 with a defect and blocked 6 of 20 good"),
+        ("second-run", "blocked 4 of 4 with a defect and blocked 0 of 4 good"),
+    ],
+)
+def test_the_saved_runs_can_still_be_read(name, sonnet):
+    folder = reviewers.ROOT / name
+    data = json.loads((folder / "answers.json").read_text(encoding="utf-8"))
     text = reviewers.report(data["answers"], data["nagare"])
-    assert text == (reviewers.ROOT / "first-run" / "report.md").read_text(encoding="utf-8")
-    assert "blocked 20 of 20 with a defect and blocked 6 of 20 good" in text
+    assert text == (folder / "report.md").read_text(encoding="utf-8")
+    assert f"**sonnet:** {sonnet}" in text
