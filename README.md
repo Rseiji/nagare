@@ -70,7 +70,7 @@ nagare answer rse-30-1 approve
 nagare run                                # stops with two designs
 nagare answer rse-30-1 1
 nagare run                                # stops with a pull request
-nagare answer rse-30-1 merged             # after you merged it on GitHub
+nagare answer rse-30-1 merged             # after you merged it on GitHub. The last one is the release
 ```
 
 For a project that is already on GitHub, use `--workflow add-feature`, or `--workflow bugfix` with a bug report, and its name in `--repository`.
@@ -167,16 +167,19 @@ There are three workflows, each with its own page and a drawing of the flow:
 
 - [`new-feature`](workflows/new_feature/README.md) builds a feature in a new repository.
 - [`add-feature`](workflows/add_feature/README.md) adds a feature to a Python project that already exists. It studies the project first, skips the base, and asks you before an old test changes.
-- [`bugfix`](workflows/bugfix/README.md) fixes a bug in a Python project that already exists. It only starts the fix after a test shows the bug and you confirm it.
+- [`bugfix`](workflows/bugfix/README.md) fixes a bug in a Python project that already exists. It only starts the fix after a test shows the bug and you confirm it. You choose between a normal fix and a hotfix.
+
+In the three, the projects follow [Git Flow](workflows/new_feature/README.md#the-branches). The work goes to `develop`, in branches such as `feature/rse-31-part-1`, and reaches `main` with a release or a hotfix. The script creates `develop` if the project does not have it, and tells you before. It has no option to turn this off.
 
 After the installation, open Claude Code in any folder and ask to build a feature with Nagare. This is what happens in `new-feature`:
 
 1. **Ask:** describe the feature in the chat, starting from a card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.
 3. **Choose the design:** an agent proposes two options and recommends one. You pick.
-4. **Review the base:** the script creates a private repository, and an agent sets up the minimal project with lint and tests. It arrives as its own pull request.
+4. **Review the base:** the script creates a private repository, with the branches `main` and `develop`, and an agent sets up the minimal project with lint and tests. It arrives as its own pull request.
 5. **See the parts:** an agent splits the feature into small parts. Each one becomes a subtask in the board with its own model.
 6. **Review each part:** one agent writes the acceptance tests and another implements the part without seeing them. The script checks it and opens a pull request. You merge it and say so in the chat, and only then does the next part start.
-7. **Finish:** after the last merge, the script checks every acceptance criterion again, moves the card to Done and shows the time, the failed checks and the estimated spending.
+7. **Release:** after the last merge, the script checks every acceptance criterion again in `develop` and opens one pull request to `main`. Merge it with a merge commit, and not with a squash.
+8. **Finish:** the script moves the card to Done and shows the time, the failed checks and the estimated spending.
 
 The flow stops and asks you when a part still fails after two corrections, or when the work goes beyond the approved spec or design.

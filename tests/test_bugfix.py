@@ -2,7 +2,14 @@
 
 import pytest
 
-from tests.test_add_feature import OLD, ExistingSession, FakeExisting, changes_old_test
+from tests.test_add_feature import (
+    OLD,
+    ExistingSession,
+    FakeExisting,
+    add_branch,
+    branches,
+    changes_old_test,
+)
 from tests.test_new_feature import identity, writes  # noqa: F401
 from workflows.bugfix import workflow as bugfix
 from workflows.engine.agent import AgentReply, FakeAgent
@@ -111,9 +118,12 @@ def test_the_user_confirms_the_bug_before_the_fix(start):
     assert len(names) == len(OLD) + 1
     assert "left.py" not in names
 
-    session.github.merge()
-    data = session.answer("merged")
+    assert (pull["branch"], pull["base"]) == ("fix/rse-1-2", "develop")
+    data = session.merge()
     assert data["status"] == "done"
+    assert "reaches main with a release" in data["history"][-1]["summary"]
+    assert session.github._git("show", "main:app.py") == "x = 1"
+    assert session.github._git("show", "develop:app.py") == "x = 2"
     assert session.board.saved.state == "finished"
     assert "Cause: The loop ended too early." in data["history"][-1]["summary"]
 
@@ -239,13 +249,14 @@ def test_the_example_in_the_skill_follows_the_format():
     assert len(spec.parse(example).criteria) == 2
 
 
-def test_no_step_creates_anything_twice_after_a_crash(start):
+@pytest.mark.parametrize(("where", "pulls"), [("approve", 1), ("hotfix", 2)])
+def test_no_step_creates_anything_twice_after_a_crash(start, where, pulls):
     """Each step is done, its result is lost, and it runs again."""
     session = start(*[reply for reply in (reproduces(), fixes()) for _ in range(2)])
     while (data := load_run(session.id).data)["status"] != "done":
         run = load_run(session.id)
         if data["status"] == "waiting":
-            choice = {"approve-spec": "approve", "confirm-bug": "yes"}.get(data["step"], "merged")
+            choice = {"approve-spec": where, "confirm-bug": "yes"}.get(data["step"], "merged")
             if choice == "merged":
                 session.github.merge()
             answer(run, session.workflow, choice)
@@ -255,4 +266,98 @@ def test_no_step_creates_anything_twice_after_a_crash(start):
             steps[data["step"]].action(Context(run, data["step"], FakeAgent(session._reply)))
         advance(load_run(session.id), session.workflow, FakeAgent(session._reply))
         assert load_run(session.id).data["status"] != "error", load_run(session.id).data["message"]
-    assert [pull["state"] for pull in session.github.pulls] == ["merged"]
+    assert [pull["state"] for pull in session.github.pulls] == ["merged"] * pulls
+
+
+# The hotfix.
+
+
+@pytest.fixture
+def hotfix(start):
+    """A hotfix with its first pull request open. Develop has a file that main does not have."""
+
+    class Project(FakeBuggy):
+        def study(self, folder, acceptance):
+            facts = super().study(folder, acceptance)
+            return {**facts, "tests": "30" if (folder / "new.py").exists() else "20"}
+
+        def check(self, folder, facts, extra=None):
+            assert facts["tests"] == ("30" if (folder / "new.py").exists() else "20")
+            return super().check(folder, facts, extra)
+
+    def create(*errors):
+        session = start(reproduces(), fixes(), project=Project(*errors))
+        add_branch(session, "develop", "new.py")
+        question = session.run()["question"]
+        assert list(question["options"]) == ["approve", "hotfix", "reject"]
+        assert "30 that pass" in question["text"]
+        session.answer("hotfix")
+        assert session.answer("yes")["step"] == "merge"
+        return session
+
+    return create
+
+
+@pytest.mark.parametrize("squash", [False, True])
+def test_a_hotfix_goes_to_main_and_then_to_develop(hotfix, squash):
+    session = hotfix()
+    assert "20 that pass" in session.requests[0].prompt
+    (first,) = session.github.pulls
+    assert (first["branch"], first["base"]) == ("hotfix/rse-1-2", "main")
+    assert "new.py" not in session.github.files(first["branch"])
+
+    data = session.merge(squash)
+    assert (data["status"], data["step"]) == ("waiting", "merge-develop")
+    assert '"Create a merge commit"' in data["question"]["text"]
+    assert list(data["question"]["options"]) == ["merged", "stop"]
+    second = session.github.pulls[-1]
+    assert (second["branch"], second["base"]) == ("hotfix/rse-1-2-develop", "develop")
+    assert session.github._git("show", "main:app.py") == "x = 2"
+    assert session.github._git("show", "develop:app.py") == "x = 1"
+    assert session.board.saved.state == "waiting"
+
+    data = session.merge()
+    assert data["status"] == "done"
+    assert session.github._git("show", "develop:app.py") == "x = 2"
+    assert "new.py" in session.github.files("develop")
+    assert "new.py" not in session.github.files("main")
+    assert session.board.saved.state == "finished"
+    assert "with a release" not in data["history"][-1]["summary"]
+
+
+def test_a_hotfix_is_checked_again_in_develop(hotfix):
+    session = hotfix(None, None, "broken in develop")
+    session.merge()
+    data = session.merge()
+    assert (data["status"], data["step"]) == ("waiting", "check-develop")
+    assert "broken in develop" in data["question"]["text"]
+    assert session.board.saved.state != "finished"
+
+
+def test_a_hotfix_also_creates_develop(start):
+    session = start(reproduces(), fixes())
+    assert "no branch develop" in session.run()["question"]["text"]
+    session.answer("hotfix")
+    session.answer("yes")
+    session.merge()
+    assert session.merge()["status"] == "done"
+    assert session.github._git("show", "develop:app.py") == "x = 2"
+
+
+def test_an_old_run_ends_the_old_way(start):
+    session = start(reproduces(), fixes())
+    session.run()
+    session.make_old("study")
+    run = load_run(session.id)
+    run.data.update(status="ready", question=None)
+    run.save()
+    assert list(session.run()["question"]["options"]) == ["approve", "reject"]
+    session.answer("approve")
+    session.answer("yes")
+    data = session.merge()
+    assert data["status"] == "done"
+    assert "develop" not in data["history"][-1]["summary"]
+    assert [(pull["branch"], pull["base"]) for pull in session.github.pulls] == [
+        ("fix/rse-1-2", "main")
+    ]
+    assert branches(session) == ["fix/rse-1-2", "main"]

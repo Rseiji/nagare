@@ -17,6 +17,8 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
       ↓
  Spec + how it will be checked ─ 🙋 you approve both
       ↓
+ Create develop, if there is none ★
+      ↓
  Two designs, made by an agent
  that read the code ★ ────────── 🙋 you choose one
       ↓
@@ -34,14 +36,28 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
  │  (up to 2 corrections)                          │
  │      ↓                                          │
  │  pull request ──────── 🙋 you merge it          │
+ │                           in develop            │
  └─────────────────────────────────────────────────┘
       ↓
  Final check of every criterion and every old test
+      ↓
+ Pull request of the release ─── 🙋 you merge it in main
       ↓
  Card in Done, with the time and the cost
 ```
 
 There is no base and no new repository. The first pull request already has a part of the feature.
+
+## The branches
+
+They are the ones of [`new-feature`](../new_feature/README.md#the-branches), without the base.
+
+- **The project has `develop`:** the script uses it, and studies what is in it.
+- **It does not:** the question about the spec says so, and the script creates `develop` from the default branch only after you approve.
+- **The default branch has another name,** such as `master`: it takes the place of `main`.
+- **`develop` is the default branch:** the releases go to `main` or `master`. If both exist, or none, the script stops. Make the branch of the releases the default one on GitHub, and try again.
+
+A run that studied the project before this change ends as it began, without `develop` and without a release.
 
 ## How it finds the check
 
@@ -75,6 +91,10 @@ The script refuses a project that is not in Python, that is archived, where you 
 
 ## Weak points
 
+- The weak points of the [branches](../new_feature/README.md#weak-points) are the same: more merges, no protection against a push made outside the script, and conflicts after a release that was squashed.
+- A `develop` that nobody used for a long time is still used, without a warning. The work would start from old code, and the release could have conflicts.
+- The release takes everything that is in `develop`, also work of other people that was not released yet.
+- The CI of the project, or what publishes it, may only look at the main branch. Then it does not run for the parts.
 - It is only as safe as the old tests. In a project with few tests, the feature can break something and nobody notices.
 - The check has no network and no database, so the old tests that need them are left out.
 - The project uses the Python 3.12 of this machine. One that needs another version may not install.

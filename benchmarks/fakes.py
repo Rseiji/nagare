@@ -61,6 +61,7 @@ class FakeGitHub:
         self.remote = folder / "remote.git"
         self.owner = None
         self.private = True
+        self.default = "main"
         self.pulls = []
 
     def _git(self, *arguments):
@@ -82,22 +83,36 @@ class FakeGitHub:
     def find_repository(self, name):
         if self.owner is None:
             raise GitHubError("was not found")
-        return Repository(f"me/{name}", str(self.remote), "main", self.private)
+        return Repository(f"me/{name}", str(self.remote), self.default, self.private)
+
+    def rename_main(self, name):
+        """For a project that gives another name to its main branch."""
+        self._git("branch", "-m", self.default, name)
+        self.default = name
+
+    def create_branch(self, repository, branch, commit):
+        if not self._git("for-each-ref", f"refs/heads/{branch}"):
+            self._git("update-ref", f"refs/heads/{branch}", commit)
 
     def open_pull_request(self, repository, branch, base, title, body):
         found = [pull for pull in self.pulls if pull["branch"] == branch]
         if not found:
-            found = [{"branch": branch, "title": title, "body": body, "state": "open"}]
+            pull = {"branch": branch, "base": base, "title": title, "body": body}
+            found = [{**pull, "state": "open"}]
             self.pulls += found
         return self.pull_request(repository, self.pulls.index(found[0]) + 1)
 
     def pull_request(self, repository, number):
         return PullRequest(number, f"url/{number}", self.pulls[number - 1]["state"])
 
-    def merge(self):
+    def merge(self, squash=False):
         """What the user does on GitHub with the newest pull request."""
         pull = self.pulls[-1]
-        self._git("update-ref", "refs/heads/main", f"refs/heads/{pull['branch']}")
+        base, branch = pull["base"], pull["branch"]
+        tree = self._git("merge-tree", "--write-tree", base, branch)
+        parents = ["-p", base] if squash else ["-p", base, "-p", branch]
+        commit = self._git("commit-tree", tree, *parents, "-m", pull["title"])
+        self._git("update-ref", f"refs/heads/{base}", commit)
         pull["state"] = "merged"
 
     def files(self, branch="main"):

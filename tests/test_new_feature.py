@@ -1,3 +1,5 @@
+import subprocess
+
 import pytest
 
 from benchmarks.fakes import FakeBoard, FakeGitHub
@@ -124,6 +126,19 @@ class Session:
     def answer(self, choice, note=None):
         answer(load_run(self.id), self.workflow, choice, note)
         return self.run()
+
+    def merge(self, squash=False):
+        """What the user does with a pull request."""
+        self.github.merge(squash)
+        return self.answer("merged")
+
+    def make_old(self, step):
+        """Turn it into a run from before Git Flow, when the results had no develop."""
+        self.github._git("update-ref", "-d", "refs/heads/develop")
+        run = load_run(self.id)
+        for name in ("develop", "has_develop"):
+            run.data["results"][step].pop(name, None)
+        run.save()
 
 
 def test_nothing_changes_before_the_spec_is_approved():
@@ -310,7 +325,7 @@ def test_the_base_goes_to_a_pull_request_and_waits_for_the_merge(start):
     data = session.run()
     assert (data["status"], data["step"]) == ("waiting", "merge-base")
     (pull,) = session.github.pulls
-    assert pull["branch"] == "chore/rse-1-base"
+    assert (pull["branch"], pull["base"]) == ("feature/rse-1-base", "develop")
     assert "Made the base." in pull["body"]
     assert session.github.files() == []
     assert session.github.files(pull["branch"]) == ["app.py", "check.py"]
@@ -367,7 +382,7 @@ def test_changes_go_to_the_same_pull_request_at_most_three_times(start):
     assert list(data["question"]["options"]) == ["merged", "stop"]
     assert "3 rounds" in data["question"]["text"]
     assert len(session.github.pulls) == 1
-    assert session.github._git("show", "chore/rse-1-base:app.py") == "x = 3"
+    assert session.github._git("show", "feature/rse-1-base:app.py") == "x = 3"
 
 
 def test_a_closed_pull_request_does_not_count_as_approved(start):
@@ -460,9 +475,10 @@ def test_the_parts_are_built_one_by_one_after_each_merge(parts):
     assert session.board.cards["RSE-2"].state == "waiting"
     assert session.board.cards["RSE-3"].state == "Backlog"
     pull = session.github.pulls[-1]
-    assert (pull["branch"], pull["title"]) == ("feat/rse-2-part-1", "feat: Conta")
+    assert (pull["branch"], pull["title"]) == ("feature/rse-2-part-1", "feat: Conta")
+    assert pull["base"] == "develop"
     assert '- [x] 1. Para um arquivo com "a b", mostra 2.' in pull["body"]
-    assert "one.py" not in session.github.files()
+    assert "one.py" not in session.github.files("develop")
 
     data = session.answer("merged")
     assert data["step"] == "part-1-merge"
@@ -474,8 +490,11 @@ def test_the_parts_are_built_one_by_one_after_each_merge(parts):
     assert session.board.cards["RSE-2"].state == "finished"
     assert "one.py" in session.github.files(session.github.pulls[-1]["branch"])
 
-    session.github.merge()
-    data = session.answer("merged")
+    data = session.merge()
+    assert (data["status"], data["step"]) == ("waiting", "merge-release")
+    assert session.github.files() == []
+    assert session.board.saved.state == "waiting"
+    data = session.merge()
     assert data["status"] == "done"
     assert (session.board.saved.state, session.board.cards["RSE-3"].state) == (
         "finished",
@@ -620,7 +639,7 @@ def test_no_step_creates_anything_twice_after_a_crash(start):
         steps[data["step"]].action(Context(run, data["step"], FakeAgent(session._reply)))
         advance(load_run(session.id), session.workflow, FakeAgent(session._reply))
         assert load_run(session.id).data["status"] != "error"
-    assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 3
+    assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 4
     assert len(session.board.cards) == 3
 
 
@@ -634,7 +653,8 @@ def test_the_end_checks_what_the_user_merged(parts):
     assert (data["status"], data["step"]) == ("waiting", "final-check")
     assert "criterion 1 failed" in data["question"]["text"]
     assert session.board.saved.state != "finished"
-    assert session.answer("retry")["status"] == "done"
+    assert session.answer("retry")["step"] == "merge-release"
+    assert session.merge()["status"] == "done"
     assert "Checks that failed: 1" in load_run(session.id).data["history"][-1]["summary"]
 
 
@@ -644,8 +664,8 @@ def test_the_end_needs_all_the_acceptance_tests(parts):
     session.github.merge()
     session.answer("merged")
     session.github.merge()
-    first = session.github._git("rev-parse", "main~1")
-    session.github._git("update-ref", "refs/heads/main", first)
+    first = session.github._git("rev-parse", "develop~1")
+    session.github._git("update-ref", "refs/heads/develop", first)
     data = session.answer("merged")
     assert data["step"] == "final-check"
     assert "test_part_2.py" in data["question"]["text"]
@@ -663,8 +683,79 @@ def test_a_run_cut_in_the_middle_of_an_agent_goes_on_to_the_end(parts):
     assert session.run()["step"] == "part-1-merge"
     session.github.merge()
     session.answer("merged")
-    session.github.merge()
-    data = session.answer("merged")
+    assert session.merge()["step"] == "merge-release"
+    data = session.merge()
     assert data["status"] == "done"
     assert session.github._git("show", "main:one.py") == "x = 1"
     assert "interrupted" in [entry["event"] for entry in data["history"]]
+
+
+# The branches.
+
+
+@pytest.fixture
+def release(parts):
+    """A session that waits for the merge of the release."""
+    session = parts(*both_parts())
+    session.run()
+    session.merge()
+    assert session.merge()["step"] == "merge-release"
+    return session
+
+
+def test_the_release_has_what_was_checked_and_asks_for_a_merge_commit(release):
+    pull = release.github.pulls[-1]
+    assert (pull["branch"], pull["base"]) == ("release/rse-1-1", "main")
+    assert pull["title"] == "chore: release RSE-1, Contador"
+    question = load_run(release.id).data["question"]
+    for text in (pull["body"], question["text"]):
+        assert '"Create a merge commit", and not with a squash' in text
+    assert list(question["options"]) == ["merged", "stop"]
+    checked = load_run(release.id).data["results"]["final-check"]["commit"]
+    for branch in ("develop", "release/rse-1-1"):
+        assert release.github._git("rev-parse", branch) == checked
+
+
+def test_the_card_is_only_done_after_the_release_is_merged(release):
+    data = release.answer("merged")
+    assert (data["status"], data["step"]) == ("waiting", "merge-release")
+    assert "not merged yet" in data["question"]["text"]
+    assert release.board.saved.state == "waiting"
+    assert release.merge(squash=True)["status"] == "done"
+    assert release.board.saved.state == "finished"
+
+
+def test_what_reaches_develop_after_the_check_is_not_in_the_release(parts):
+    session = parts(*both_parts())
+    session.run()
+    session.merge()
+    session.github.merge()
+    session.last_step = "release"
+    session.answer("merged")
+    checked = session.github._git("rev-parse", "develop")
+    later = session.github._git("commit-tree", "develop^{tree}", "-p", "develop", "-m", "other")
+    session.github._git("update-ref", "refs/heads/develop", later)
+    session.last_step = None
+    session.run()
+    assert session.github._git("rev-parse", "release/rse-1-1") == checked
+
+
+def test_an_old_run_ends_the_old_way(start):
+    """It was created before `develop`, and everything still goes to the main branch."""
+    session = start(writes(), SPLIT, *both_parts())
+    session.make_old("create-repository")
+    project = load_run(session.id).path / "work" / "project"
+    git = ["git", "-C", str(project), "branch", "-m", "feature/rse-1-base", "chore/rse-1-base"]
+    subprocess.run(git, check=True)
+    session.last_step = None
+    assert session.run()["step"] == "merge-base"
+    session.merge()
+    session.merge()
+    assert session.merge()["status"] == "done"
+    assert [(pull["branch"], pull["base"]) for pull in session.github.pulls] == [
+        ("chore/rse-1-base", "main"),
+        ("feat/rse-2-part-1", "main"),
+        ("feat/rse-3-part-2", "main"),
+    ]
+    assert not session.github._git("branch", "--list", "develop", "release/*")
+    assert "two.py" in session.github.files()

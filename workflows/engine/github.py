@@ -22,6 +22,8 @@ NEEDS = tuple(
         "list_pull_requests",
         "pull_request_read",
         "create_pull_request",
+        "list_branches",
+        "create_branch",
         "git_fetch",
         "git_push",
     )
@@ -103,6 +105,16 @@ class GitHub:
         return Repository(
             found["full_name"], found["clone_url"], found["default_branch"], found["private"]
         )
+
+    def create_branch(self, repository: str, branch: str, commit: str) -> None:
+        """Create a branch at a commit, or leave the one that exists as it is."""
+        path = f"repos/{repository}/git"
+        found = self._call(
+            "list_branches", "GET", f"{path}/ref/heads/{branch}", missing_is_none=True
+        )
+        if found is None:
+            data = {"ref": f"refs/heads/{branch}", "sha": commit}
+            self._call("create_branch", "POST", f"{path}/refs", data)
 
     def open_pull_request(
         self, repository: str, branch: str, base: str, title: str, body: str

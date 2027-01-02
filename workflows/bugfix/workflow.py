@@ -4,18 +4,19 @@ What it shares with a feature comes from `add_feature` and `new_feature`.
 """
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from workflows.add_feature import workflow as add_feature
 from workflows.add_feature.existing_python import ExistingPython
-from workflows.add_feature.workflow import AddFeature
+from workflows.add_feature.workflow import AddFeature, describe_check
 from workflows.engine import board_factory, git
 from workflows.engine.agent import AgentReply
 from workflows.engine.board import Board, Stage
 from workflows.engine.flow import Ask, Context, Done, Failed, Outcome, Redo, Step, Stop, Workflow
 from workflows.engine.github import GitHub
 from workflows.new_feature import spec
-from workflows.new_feature.workflow import ask_agent, wrong_tests
+from workflows.new_feature.workflow import DEVELOP, ask_agent, wrong_tests
 
 MAX_OUTPUT = 3000
 
@@ -51,6 +52,7 @@ class Bugfix(AddFeature):
                 "you decide if the bug is described well",
                 self.approve_spec,
             ),
+            *self._steps_of_develop(results),
             Step(
                 "publish-spec",
                 "Save the report",
@@ -99,16 +101,68 @@ class Bugfix(AddFeature):
                 "the script tests the bug again in the project",
                 self.final_check,
             ),
+            *(self._steps_of_hotfix() if _is_hotfix(results.get("approve-spec", {})) else []),
             Step("finish", "Finish", "the script closes the card", self.finish),
+        ]
+
+    def _steps_of_hotfix(self) -> list[Step]:
+        return [
+            Step(
+                "publish-develop",
+                "Open the pull request to develop",
+                "the script takes the same fix to develop",
+                self.publish_develop,
+            ),
+            Step(
+                "merge-develop",
+                "Review the fix in develop",
+                "you merge the second pull request",
+                self.merge_develop,
+            ),
+            Step(
+                "check-develop",
+                "Check develop",
+                "the script tests the bug again there",
+                self.check_develop,
+            ),
         ]
 
     # Before the fix.
 
+    def approve_spec(self, context: Context) -> Outcome:
+        """Also where the fix goes, because it changes the branch and the pull requests."""
+        outcome = super().approve_spec(context)
+        repository = self._repository(context)
+        if "develop" not in repository:
+            return outcome
+        if isinstance(outcome, Ask):
+            main = repository["main"]
+            options = {
+                "approve": f"Normal fix, in develop. It reaches {main} with the next release",
+                "hotfix": f"Urgent fix, in {main} first. A second pull request takes it to develop",
+                "reject": outcome.options["reject"],
+            }
+            return replace(outcome, options=options)
+        if isinstance(outcome, Done):
+            return Done({"hotfix": context.answer.choice == "hotfix"})
+        return outcome
+
+    def _way_to_main(self, main: str) -> str:
+        return (
+            f"You also choose where the fix goes: to develop, or as a hotfix to {main} and then "
+            "to develop."
+        )
+
     def start(self, context: Context) -> Outcome:
         folder = context.folder("project")
-        self._start_branch(context, _branch(context))
+        self._start_branch(context, self._branch(context))
+        commit = git.current_commit(folder)
+        if _is_hotfix(context.result("approve-spec")):
+            # The study was of develop, and other checks may pass in the main branch.
+            facts = self._project.study(folder, self._tests_file(context, "*"))
+            return Done({"commit": commit, "check": facts}, describe_check(facts))
         self._project.install(folder, self._facts(context))
-        return Done({"commit": git.current_commit(folder)})
+        return Done({"commit": commit})
 
     def reproduce(self, context: Context) -> Outcome:
         """Only the file of tests is kept. It must fail on the code as it is now."""
@@ -211,7 +265,7 @@ class Bugfix(AddFeature):
     # The fix.
 
     def fix(self, context: Context) -> Outcome:
-        self._start_branch(context, _branch(context))
+        self._start_branch(context, self._branch(context))
         found = context.result("reproduce")
         self._write_tests(context)
         names = "\n".join(f"- `{name}`" for name in found["failing"])
@@ -264,7 +318,7 @@ class Bugfix(AddFeature):
             f"{self._approved_changes(context, context.result('start')['commit'])}"
             f"## Notes of the agent, not checked\n\n{work['notes']}\n"
         )
-        return self._publish(context, _branch(context), f"fix: {report.title}", body)
+        return self._publish(context, self._branch(context), f"fix: {report.title}", body)
 
     def merge(self, context: Context) -> Outcome:
         return self._wait_for_merge(context, context.result("publish"))
@@ -272,13 +326,39 @@ class Bugfix(AddFeature):
     # The end.
 
     def final_check(self, context: Context) -> Outcome:
+        return self._check_merged(context, self._base(context), self._facts(context))
+
+    def _check_merged(self, context: Context, branch: str, facts: dict[str, Any]) -> Outcome:
         folder = context.folder("project")
-        self._show_base(context)
-        self._project.install(folder, self._facts(context))
+        git.open_base(folder, branch)
+        self._project.install(folder, facts)
         if not (folder / self._file(context)).is_file():
-            return Failed(f"The tests of the bug are not in the project: {self._file(context)}.")
-        error = self._check(context)
-        return Failed(error) if error else Done(summary="The bug is gone after the merge.")
+            return Failed(f"The tests of the bug are not in {branch}: {self._file(context)}.")
+        error = self._project.check(folder, facts)
+        if error:
+            return Failed(error)
+        return Done(
+            {"commit": git.current_commit(folder)}, f"The bug is gone in {branch}, after the merge."
+        )
+
+    def publish_develop(self, context: Context) -> Outcome:
+        """From what the user merged, so develop also gets the commits of the main branch."""
+        card = self._board().card(context.card)
+        main = self._repository(context)["main"]
+        body = (
+            f"The hotfix of [{card.code}]({card.url}) is in `{main}`, from "
+            f"{context.result('publish')['url']}. This takes `{main}` to `{DEVELOP}`, so the next "
+            "release keeps the fix."
+        )
+        title = f"fix: {spec.parse(context.spec).title} (to develop)"
+        branch = f"{self._branch(context)}-develop"
+        return self._open_checked(context, branch, DEVELOP, title, body)
+
+    def merge_develop(self, context: Context) -> Outcome:
+        return self._wait_for_merge(context, context.result("publish-develop"), long_lived=True)
+
+    def check_develop(self, context: Context) -> Outcome:
+        return self._check_merged(context, DEVELOP, self._repository(context)["check"])
 
     def finish(self, context: Context) -> Outcome:
         self._move(context.card, Stage.FINISHED)
@@ -291,9 +371,26 @@ class Bugfix(AddFeature):
             f"Checks that failed: {totals['failed_checks']}",
             f"Times you asked for changes: {totals['redone']}",
         ]
+        repository = self._repository(context)
+        if self._base(context) != repository["main"]:
+            lines.insert(1, f"It is in develop, and reaches {repository['main']} with a release.")
         return Done(summary="\n      ".join(lines))
 
     # What the steps share.
+
+    def _base(self, context: Context) -> str:
+        if _is_hotfix(context.result("approve-spec")):
+            return self._repository(context)["main"]
+        return super()._base(context)
+
+    def _branch(self, context: Context) -> str:
+        kind = "hotfix" if _is_hotfix(context.result("approve-spec")) else "fix"
+        return f"{kind}/{context.run_id}"
+
+    def _facts(self, context: Context) -> dict[str, Any]:
+        if _is_hotfix(context.result("approve-spec")):
+            return context.result("start")["check"]
+        return super()._facts(context)
 
     def _file(self, context: Context) -> str:
         return self._tests_file(context, 1)
@@ -312,8 +409,9 @@ def build(board: Callable[[], Board], github: GitHub, project: Project) -> Workf
     return Bugfix(board, github, project).workflow()
 
 
-def _branch(context: Context) -> str:
-    return f"fix/{context.run_id}"
+def _is_hotfix(approval: dict[str, Any]) -> bool:
+    """A run from before this choice has nothing in its approval."""
+    return approval.get("hotfix", False)
 
 
 WORKFLOW = build(board_factory.connect, GitHub(), ExistingPython())
