@@ -1,8 +1,8 @@
 """What the script does on GitHub, through the user's own `gh` login.
 
 Each action first looks for what it would create, so repeating it is safe. The access
-rules of the user are checked before every call. There is no way here to delete, to
-merge or to make a repository public.
+rules of the user are checked before every call. There is no way here to delete or to make a
+repository public, and a merge only goes to the branch of a feature.
 """
 
 import json
@@ -31,6 +31,11 @@ NEEDS = tuple(
 """What every workflow uses, also in git.py. The names are the ones of GitHub's MCP server."""
 
 CREATES = (("github", "create_repository"),)
+MERGES = (("github", "git_merge_part"),)
+"""Not the merge_pull_request of GitHub, which can reach any branch and has its own rule."""
+
+FEATURE = "feature/"
+"""How the name of the branch of a feature starts."""
 
 
 class GitHubError(Exception):
@@ -117,15 +122,25 @@ class GitHub:
             self._call("create_branch", "POST", f"{path}/refs", data)
 
     def open_pull_request(
-        self, repository: str, branch: str, base: str, title: str, body: str
+        self,
+        repository: str,
+        branch: str,
+        base: str,
+        title: str,
+        body: str,
+        commit: str | None = None,
     ) -> PullRequest:
-        """Open a pull request, or return the newest one of the branch, even if closed."""
+        """Open a pull request, or return the newest one of the branch, even if closed.
+
+        With the newest `commit` of the branch, one that was merged without it does not count.
+        """
         owner = repository.split("/")[0]
         pulls = f"repos/{repository}/pulls"
         query = f"?state=all&head={owner}:{branch}"
         found = self._call("list_pull_requests", "GET", pulls + query)
-        if found:
-            return _pull_request(max(found, key=lambda pull: pull["number"]))
+        newest = max(found, key=lambda pull: pull["number"]) if found else None
+        if newest and not (newest["merged_at"] and commit and newest["head"]["sha"] != commit):
+            return _pull_request(newest)
         created = self._call(
             "create_pull_request",
             "POST",
@@ -137,6 +152,28 @@ class GitHub:
     def pull_request(self, repository: str, number: int) -> PullRequest:
         path = f"repos/{repository}/pulls/{number}"
         return _pull_request(self._call("pull_request_read", "GET", path))
+
+    def merge_part(self, repository: str, number: int, commit: str, branch: str) -> PullRequest:
+        """Merge a pull request into the branch of a feature, and nowhere else.
+
+        GitHub refuses it if its newest commit is not this one, which the script checked.
+        """
+        path = f"repos/{repository}/pulls/{number}"
+        found = self._call("pull_request_read", "GET", path)
+        base = found["base"]
+        if (
+            not branch.startswith(FEATURE)
+            or base["ref"] != branch
+            or base["repo"]["default_branch"] == branch
+        ):
+            raise GitHubError(
+                f"The pull request {number} goes to '{base['ref']}', and the script only merges "
+                "into the branch of the feature."
+            )
+        if not found.get("merged_at"):
+            data = {"sha": commit, "merge_method": "merge"}
+            self._call("git_merge_part", "PUT", f"{path}/merge", data)
+        return self.pull_request(repository, number)
 
     def details(self, repository: str, number: int) -> Details:
         data = self._call("pull_request_read", "GET", f"repos/{repository}/pulls/{number}")

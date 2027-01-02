@@ -63,6 +63,7 @@ class FakeGitHub:
         self.private = True
         self.default = "main"
         self.pulls = []
+        self.refuses_merge = ""
 
     def _git(self, *arguments):
         done = subprocess.run(
@@ -94,20 +95,32 @@ class FakeGitHub:
         if not self._git("for-each-ref", f"refs/heads/{branch}"):
             self._git("update-ref", f"refs/heads/{branch}", commit)
 
-    def open_pull_request(self, repository, branch, base, title, body):
+    def open_pull_request(self, repository, branch, base, title, body, commit=None):
         found = [pull for pull in self.pulls if pull["branch"] == branch]
-        if not found:
-            pull = {"branch": branch, "base": base, "title": title, "body": body}
-            found = [{**pull, "state": "open"}]
-            self.pulls += found
-        return self.pull_request(repository, self.pulls.index(found[0]) + 1)
+        newest = found[-1] if found else None
+        if not newest or (newest["state"] == "merged" and commit and newest["commit"] != commit):
+            newest = {"branch": branch, "base": base, "title": title, "body": body}
+            newest["state"] = "open"
+            self.pulls.append(newest)
+        newest["commit"] = commit
+        number = max(i for i, pull in enumerate(self.pulls, start=1) if pull is newest)
+        return self.pull_request(repository, number)
 
     def pull_request(self, repository, number):
         return PullRequest(number, f"url/{number}", self.pulls[number - 1]["state"])
 
-    def merge(self, squash=False):
+    def merge_part(self, repository, number, commit, branch):
+        pull = self.pulls[number - 1]
+        if self.refuses_merge:
+            raise GitHubError(self.refuses_merge)
+        assert pull["base"] == branch != self.default
+        assert self._git("rev-parse", pull["branch"]) == commit
+        self.merge(number=number)
+        return self.pull_request(repository, number)
+
+    def merge(self, squash=False, number=0):
         """What the user does on GitHub with the newest pull request."""
-        pull = self.pulls[-1]
+        pull = self.pulls[number - 1]
         base, branch = pull["base"], pull["branch"]
         tree = self._git("merge-tree", "--write-tree", base, branch)
         parents = ["-p", base] if squash else ["-p", base, "-p", branch]

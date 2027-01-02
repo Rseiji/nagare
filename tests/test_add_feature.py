@@ -17,6 +17,7 @@ from tests.test_new_feature import (
 )
 from workflows.add_feature import workflow as add_feature
 from workflows.engine.agent import AgentReply, FakeAgent
+from workflows.engine.config import Branches
 from workflows.engine.flow import Context, FlowError, advance, answer, first_step
 from workflows.engine.state import create_run, load_run
 
@@ -81,7 +82,7 @@ class ExistingSession(Session):
             subprocess.run(["git", "-C", copy, *arguments], check=True, capture_output=True)
         self.project = project or FakeExisting()
         self.workflow = add_feature.build(
-            lambda: self.board, self.github, self.project, lambda: self.feature_branch
+            lambda: self.board, self.github, self.project, lambda: self.branches
         )
         self.requests = []
         self.replies = [AgentReply("done", "ok", PROPOSAL), SPLIT, *replies]
@@ -349,9 +350,20 @@ def test_other_work_in_the_main_branch_is_kept_and_checked(start):
 
 
 def test_without_the_branch_each_part_goes_to_main(start, monkeypatch):
-    monkeypatch.setattr(ExistingSession, "feature_branch", False)
+    monkeypatch.setattr(ExistingSession, "branches", Branches(False, False))
     session = start(*part(1, "one.py"), *part(2, "two.py"))
     session.to_the_parts()
     session.merge()
     assert session.merge()["status"] == "done"
     assert session.targets() == [("feat/rse-2-part-1", "main"), ("feat/rse-3-part-2", "main")]
+
+
+def test_the_script_merges_the_parts_but_still_asks_about_an_old_test(start, monkeypatch):
+    monkeypatch.setattr(ExistingSession, "branches", Branches(True, True))
+    session = start(writes_tests(1), changes_old_test(), *part(2, "two.py"))
+    data = session.to_the_parts()
+    assert (data["status"], data["step"]) == ("waiting", "part-1-check")
+    data = session.answer("allow")
+    assert (data["status"], data["step"]) == ("waiting", "merge-feature")
+    assert session.github.files() == sorted(OLD)
+    assert session.merge()["status"] == "done"

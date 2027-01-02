@@ -5,6 +5,7 @@ import pytest
 from benchmarks.fakes import FakeBoard, FakeGitHub
 from workflows.engine import config
 from workflows.engine.agent import AgentReply, FakeAgent, Usage
+from workflows.engine.config import Branches
 from workflows.engine.flow import Context, FlowError, advance, answer, first_step
 from workflows.engine.state import create_run, load_run
 from workflows.new_feature import levels, spec
@@ -101,14 +102,14 @@ def identity(monkeypatch):
 class Session:
     """One run of the workflow, read from the disk before each command."""
 
-    feature_branch = True
+    branches = Branches(True, False)
 
     def __init__(self, board, *replies, github=None, project=None):
         self.board = board
         self.github = github
         self.project = project or FakeProject()
         self.workflow = new_feature.build(
-            lambda: board, github, self.project, lambda: self.feature_branch
+            lambda: board, github, self.project, lambda: self.branches
         )
         self.requests = []
         self.replies = list(replies) or [AgentReply("done", "ok", PROPOSAL)]
@@ -688,8 +689,10 @@ def test_a_comment_that_fails_is_tried_again_and_loses_nothing(parts, monkeypatc
     assert len(session.board.comments) == 3
 
 
-def test_no_step_creates_anything_twice_after_a_crash(start):
+@pytest.mark.parametrize("merge_parts", [False, True])
+def test_no_step_creates_anything_twice_after_a_crash(start, monkeypatch, merge_parts):
     """Each step is done, its result is lost, and it runs again."""
+    monkeypatch.setattr(Session, "branches", Branches(True, merge_parts))
     replies = [writes(), SPLIT, *both_parts()]
     session = start(*[reply for reply in replies for _ in range(2)])
     while (data := load_run(session.id).data)["status"] != "done":
@@ -804,7 +807,7 @@ def test_the_main_branch_is_checked_after_the_whole_feature(parts):
 @pytest.mark.parametrize("old", [False, True])
 def test_without_the_branch_each_part_goes_to_main(tmp_path, monkeypatch, old):
     """Turned off in the settings, or in a run that started before the choice existed."""
-    monkeypatch.setattr(Session, "feature_branch", old)
+    monkeypatch.setattr(Session, "branches", Branches(old, False))
     session = Session(
         FakeBoard(),
         AgentReply("done", "ok", PROPOSAL),
@@ -837,7 +840,7 @@ def test_without_the_branch_each_part_goes_to_main(tmp_path, monkeypatch, old):
 def test_a_run_keeps_the_choice_it_started_with(tmp_path):
     session = Session(FakeBoard(), github=FakeGitHub(tmp_path))
     assert "feature/rse-1-1" in session.run()["question"]["text"]
-    session.feature_branch = False
+    session.branches = Branches(False, False)
     session.last_step = "base"
     session.answer("approve")
     session.answer("1")
@@ -845,8 +848,112 @@ def test_a_run_keeps_the_choice_it_started_with(tmp_path):
 
 
 def test_the_choice_comes_from_the_settings_of_the_user():
-    assert new_feature.wants_feature_branch()
+    assert new_feature.user_branches() == Branches(True, True)
     path = config.user_file()
     path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"schemaVersion": 1, "git": {"mergeParts": false}}')
+    assert new_feature.user_branches() == Branches(True, False)
+    # Without the branch of the feature, the parts go to the main branch, and only the user merges.
     path.write_text('{"schemaVersion": 1, "git": {"featureBranch": false}}')
-    assert not new_feature.wants_feature_branch()
+    assert new_feature.user_branches() == Branches(False, False)
+
+
+# The script merges the parts.
+
+
+@pytest.fixture
+def alone(start, monkeypatch):
+    """A session that only needs the user for the spec, the design and the whole feature."""
+    monkeypatch.setattr(Session, "branches", Branches(True, True))
+
+    def create(*replies, refuses=""):
+        session = start(writes(), SPLIT, *both_parts(), *replies)
+        session.github.refuses_merge = refuses
+        session.last_step = None
+        session.run()
+        return session
+
+    return create
+
+
+def test_the_script_merges_the_parts_and_the_user_the_feature(alone):
+    session = alone()
+    data = load_run(session.id).data
+    assert (data["status"], data["step"]) == ("waiting", "merge-feature")
+    branch = "feature/rse-1-1"
+    assert session.targets()[:3] == [
+        ("chore/rse-1-base", branch),
+        ("feat/rse-2-part-1", branch),
+        ("feat/rse-3-part-2", branch),
+    ]
+    assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 3 + ["open"]
+    assert session.github.files() == []
+    assert session.board.cards["RSE-2"].state == "finished"
+    for text in (data["question"]["text"], session.github.pulls[-1]["body"]):
+        assert "The script merged the parts, so this is the place to review them." in text
+    steps = {step.name: step for step in session.workflow.steps(data["results"])}
+    assert steps["part-1-merge"].title == "Merge part 1"
+    assert session.merge()["status"] == "done"
+
+
+def test_changes_in_the_whole_feature_go_through_the_last_part(alone):
+    session = alone(writes("two.py", "x = 2\n"))
+    data = session.answer("changes", "use 2")
+    assert (data["status"], data["step"]) == ("waiting", "merge-feature")
+    assert session.requests[-1].feedback == "use 2"
+    branch = "feature/rse-1-1"
+    assert session.targets()[2:] == [
+        ("feat/rse-3-part-2", branch),
+        (branch, "main"),
+        ("feat/rse-3-part-2", branch),
+    ]
+    assert session.github._git("show", f"{branch}:two.py") == "x = 2"
+    assert session.github.files() == []
+    session.github.merge(number=4)
+    assert session.answer("merged")["status"] == "done"
+    assert session.github._git("show", "main:two.py") == "x = 2"
+
+
+def test_a_merge_that_github_refuses_goes_to_the_user(alone):
+    session = alone(refuses="it has conflicts")
+    data = load_run(session.id).data
+    assert (data["status"], data["step"]) == ("waiting", "merge-base")
+    assert "could not merge it: it has conflicts" in data["question"]["text"]
+    assert list(data["question"]["options"]) == ["merged", "changes", "stop"]
+    session.github.refuses_merge = ""
+    assert session.merge()["step"] == "merge-feature"
+
+
+def test_the_user_knows_who_merges_before_approving(tmp_path, monkeypatch):
+    monkeypatch.setattr(Session, "branches", Branches(True, True))
+    session = Session(FakeBoard(), github=FakeGitHub(tmp_path))
+    text = session.run()["question"]["text"]
+    assert "the script merges them" in text
+    assert "only you merge it" in text
+
+
+def test_only_the_workflows_with_parts_need_to_merge(monkeypatch):
+    def needs(branches):
+        return new_feature.build(FakeBoard, None, None, lambda: branches).needs()
+
+    assert ("github", "git_merge_part") in needs(Branches(True, True))
+    assert ("github", "git_merge_part") not in needs(Branches(True, False))
+
+
+def test_a_title_has_to_be_short():
+    parts = [{**PARTS[0], "title": "x" * 61}, PARTS[1]]
+    assert "more than 60 characters: xxx" in new_feature._wrong_split(parts, 2)
+    parts[0]["title"] = "x" * 60
+    assert new_feature._wrong_split(parts, 2) is None
+
+
+@pytest.mark.parametrize(
+    ("card", "same"),
+    [
+        ("Usa [palavras.py](<http://palavras.py>) e [my\\_app.py](http://my_app.py/).", True),
+        ("Usa [palavras.py](<http://outro.py>) e my_app.py.", False),
+        ("Usa [outro.py](<http://outro.py>) e my_app.py.", False),
+    ],
+)
+def test_a_link_that_the_board_creates_is_not_a_change(card, same):
+    assert spec.same_text(card, "Usa palavras.py e my_app.py.") is same

@@ -2,7 +2,7 @@
 
 [`settings.json`](settings.json) has every setting of Nagare, with its default. The installation creates `~/.config/nagare/settings.json` from it. That is the only file you change, and `nagare settings` shows every value in use and which ones are yours.
 
-An update adds what is new and keeps what you changed. A value that you never changed follows the new default, except in `access`. A change is used from the next step, also in a run that already started. Only `git.featureBranch` waits for the next run.
+An update adds what is new and keeps what you changed. A value that you never changed follows the new default, except in `access`. A change is used from the next step, also in a run that already started. Only the ones in `git` wait for the next run.
 
 | Field | What it is |
 | :- | :- |
@@ -14,6 +14,7 @@ An update adds what is new and keeps what you changed. A value that you never ch
 | `agents.<name>.stronger` | The agent that takes over in the second correction. `null` means that there is none, and the same one tries again |
 | `tasks.<task>` | The agent that does the task. In `tests` and `build` it can be one agent for each level |
 | `git.featureBranch` | With `true`, each feature has [a branch of its own](../workflows/new_feature/README.md#the-branch-of-the-feature), which gathers the pull requests of its parts. With `false`, each part goes to the main branch. A run keeps the value it started with |
+| `git.mergeParts` | With `true`, the script merges the pull requests of the parts into the branch of the feature, and you review everything in the last one. With `false`, you merge each one. It does nothing without `git.featureBranch` |
 | `limits.budgetUsd` | The estimated spending of a run, in dollars. Then it asks if it can spend the same again |
 | `limits.corrections` | How often an agent corrects a check that failed, before you are called |
 | `limits.reviewRounds` | How often you can ask for changes in the same pull request |

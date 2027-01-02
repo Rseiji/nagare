@@ -5,8 +5,9 @@ import sys
 
 import pytest
 
+from adapters import manifests
 from workflows.engine.gate import AccessError
-from workflows.engine.github import CREATES, NEEDS, GitHub, GitHubError
+from workflows.engine.github import CREATES, MERGES, NEEDS, GitHub, GitHubError
 
 # Keeps its data in a file, as GitHub would between two runs of the script.
 FAKE = """
@@ -41,8 +42,15 @@ elif parts[-1] == "pulls" and method == "POST":
 elif parts[-1] == "pulls":
     head = parse_qs(url.query)["head"][0].split(":")[1]
     answer = [pull for pull in data["pulls"] if pull["head"] == head]
+elif parts[-1] == "merge":
+    if body["sha"] != "abc":
+        sys.exit("gh: Head branch was modified (HTTP 409)")
+    data["pulls"][int(parts[-2]) - 1]["merged_at"] = "now"
+    answer = {{"merged": True}}
 elif "pulls" in parts:
-    answer = {{**data["pulls"][int(parts[-1]) - 1], "head": {{"sha": "abc"}}}}
+    pull = data["pulls"][int(parts[-1]) - 1]
+    base = {{"ref": pull["base"], "repo": {{"default_branch": data.get("default", "main")}}}}
+    answer = {{**pull, "head": {{"sha": "abc"}}, "base": base}}
 elif parts[-1] == "check-runs":
     assert parts[-2] == "abc"
     answer = {{"check_runs": [{{"name": "lint", "status": "completed", "conclusion": "failure"}},
@@ -68,7 +76,7 @@ class Server:
         self.github = GitHub(str(program), self._check)
 
     def _check(self, service, action):
-        assert ("github", action) in (*NEEDS, *CREATES) and service == "github"
+        assert ("github", action) in (*NEEDS, *CREATES, *MERGES) and service == "github"
         self.checked.append(action)
         if action == self.blocked:
             raise AccessError(action)
@@ -170,6 +178,54 @@ def test_a_branch_is_not_created_without_permission(server):
     assert server.data["refs"] == {}
 
 
+def open_part(server, base="feature/rse-1-1"):
+    return server.github.open_pull_request("me/app", "feat/rse-2-part-1", base, "Title", "Body")
+
+
+def test_a_part_is_merged_once_into_the_branch_of_the_feature(server):
+    number = open_part(server).number
+    for _ in range(2):
+        found = server.github.merge_part("me/app", number, "abc", "feature/rse-1-1")
+        assert found.state == "merged"
+    assert server.count("PUT") == 1
+
+
+@pytest.mark.parametrize(
+    ("base", "branch", "default"),
+    [
+        ("main", "main", "main"),
+        ("main", "feature/rse-1-1", "main"),
+        ("develop", "develop", "main"),
+        ("feature/other", "feature/rse-1-1", "main"),
+        ("feature/rse-1-1", "feature/rse-1-1", "feature/rse-1-1"),
+    ],
+)
+def test_nothing_is_merged_outside_the_branch_of_the_feature(server, base, branch, default):
+    number = open_part(server, base).number
+    server.change(default=default)
+    with pytest.raises(GitHubError, match="only merges"):
+        server.github.merge_part("me/app", number, "abc", branch)
+    assert server.count("PUT") == 0
+
+
+def test_a_commit_that_was_not_checked_is_not_merged(server):
+    number = open_part(server).number
+    with pytest.raises(GitHubError, match="modified"):
+        server.github.merge_part("me/app", number, "old", "feature/rse-1-1")
+
+
+def test_the_merge_of_a_part_has_its_own_rule(server):
+    """Who blocks every merge in the chat can still let the script gather the parts."""
+    (manifest,) = [item for item in manifests.load() if item.name == "github"]
+    assert "git_merge_part" in manifest.actions["write"]
+    assert "merge_pull_request" in manifest.actions["delete"]
+    number = open_part(server).number
+    server.blocked = "git_merge_part"
+    with pytest.raises(AccessError):
+        server.github.merge_part("me/app", number, "abc", "feature/rse-1-1")
+    assert server.count("PUT") == 0
+
+
 def open_one(server, branch="feat/x"):
     return server.github.open_pull_request("me/app", branch, "main", "Title", "Body")
 
@@ -215,7 +271,7 @@ def test_every_call_is_checked_first(server):
     server.github.pull_request("me/app", open_one(server).number)
     assert len(server.checked) == len(server.data["calls"])
     used = {("github", action) for action in server.checked}
-    assert used == {need for need in (*NEEDS, *CREATES) if not need[1].startswith("git_")}
+    assert used == {need for need in (*NEEDS, *CREATES, *MERGES) if not need[1].startswith("git_")}
 
 
 def test_what_is_blocked_does_not_reach_github(server):

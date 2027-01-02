@@ -73,7 +73,13 @@ def same_text(one: str, other: str) -> bool:
     """Compare only words, numbers and signs, because the board may rewrite the Markdown."""
 
     def content(text: str) -> list[str]:
+        text = re.sub(r"\[([^\]]*)\]\(<?https?://([^)>]*)>?\)", without_link, text)
         return re.findall(r"[^\W_]+|[<>=%]", text)
+
+    def without_link(found: re.Match[str]) -> str:
+        """The board may make a link of a name such as app.py, which also looks like an address."""
+        same = content(found[1]) == content(found[2])
+        return found[1] if same else found[0]
 
     return content(one) == content(other)
 

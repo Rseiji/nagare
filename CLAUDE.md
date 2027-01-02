@@ -159,11 +159,12 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Code written by an agent only runs in the sandbox, also when the script checks it. The script installs the libraries, and only the ones in the approved design.
 - The script decides by what it checks itself. The agent's summary is only shown to the user.
 - The engine gives an agent the least it needs: a copy of the project, the file tools, one check command, no network and no connections. Nothing in `.git` or `.claude` may change, because it could run outside the sandbox later.
-- The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
+- The script never deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
+- The script only merges the base and the parts of a feature into its branch `feature/<run>`, with `merge_part` of `github.py`, when `git.mergeParts` is on. It refuses any other branch, the default one, and a commit that it did not check. Only the user merges into the main branch. In the access rules this action is `git_merge_part`, and not `merge_pull_request`, so the user can allow one and block the other.
 - A workflow never names the service of the cards. It uses the `Board` of `workflows/engine/board.py`, and `board_factory.py` gives the one in `board.service` of the settings, which starts as Linear. A new board is one module that follows `Board`, one line in the factory, one manifest and its access in the settings. A workflow moves a card to a `Stage`, and `board.states` has the name that the board gives to it.
 - The script uses Linear through its official MCP server. The access the user gave in the browser stays in `~/.config/nagare/linear.json`, readable only by the user. Never print it, log it or pass it to an agent.
 - What a run used goes in comments of the cards, and never in their text, because the script compares that text with the approved spec. The note that the value is an estimate stays next to the number.
-- With `git.featureBranch`, the parts of a feature go to the branch `feature/<run>`, and one last pull request takes the whole feature to the main branch. The choice is saved in the result of `read-card` when the run starts. A run from before has nothing there, and its parts go to the main branch. `bugfix` has one pull request, so it does not use it.
+- With `git.featureBranch`, the parts of a feature go to the branch `feature/<run>`, and one last pull request takes the whole feature to the main branch. This choice and the one of `git.mergeParts` are saved in the result of `read-card` when the run starts. A run from before has nothing there, and its parts go to the main branch. `bugfix` has one pull request, so it does not use it.
 - A branch is created on GitHub with `create_branch` of `github.py`, which has the check of the access rules. It leaves a branch that exists as it is.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule that the installation adds to the user's settings asks for a click each time; do not remove it or add a rule that allows the command.
@@ -208,6 +209,10 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - `nagare-rules-check` depends on `/doctor prompt-audit`, which belongs to Claude Code and can change in an update. Only the user can start it.
 - `nagare-ai-text` is often wrong, both ways. Its result is a hint and not a proof, and must not be used to accuse anyone.
 - The signs in `nagare-ai-text` change with each new model, so the list gets old, and nothing warns about it. The ones in Portuguese were not measured.
+- With `git.mergeParts`, the user only sees the code in the last pull request. A mistake in an early part is found after other parts were built on it.
+- The script does not wait for the CI of the project before it merges a part. It only trusts its own check.
+- After an update that brings a new action, such as `git_merge_part`, the hooks of the user do not have it yet. Nagare asks for it in each run, until the user runs `nagare configure` again.
+- A link in a card is ignored in the comparison with the approved spec when its text and its address are the same words.
 - If the main branch changes during a long feature, the last pull request can have conflicts. The script does not bring those changes to the branch of the feature.
 - The weak points of `add-feature` and `bugfix` are in the README of each one. The benchmark does not cover them yet.
 - The weak points of the table of agents are in `config/README.md`.

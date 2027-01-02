@@ -11,6 +11,7 @@ from typing import Any, Protocol
 from workflows.engine import board_factory, config, git
 from workflows.engine.agent import AgentReply, Level
 from workflows.engine.board import Board, Stage
+from workflows.engine.config import Branches
 from workflows.engine.flow import (
     Ask,
     Context,
@@ -23,7 +24,7 @@ from workflows.engine.flow import (
     Stop,
     Workflow,
 )
-from workflows.engine.github import CREATES, GitHub, PullRequest
+from workflows.engine.github import CREATES, FEATURE, MERGES, GitHub, GitHubError, PullRequest
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
 from workflows.new_feature import levels, spec, usage
 from workflows.new_feature.python_project import PythonProject, bad_library
@@ -32,6 +33,9 @@ ROOT = Path(__file__).resolve().parents[2]
 # In the repository the skills are beside the workflows. Installed, they are in the folder above.
 SKILLS = next(path for path in (ROOT / "skills", ROOT.parent / "skills") if path.is_dir())
 
+
+MAX_TITLE = 60
+"""Of a part. It is also the title of its card and of its pull request."""
 
 DECISIONS = {"include": "Accepted", "ignore": "Do not do", "later": "Left for later, do not do"}
 
@@ -133,25 +137,28 @@ class NewFeature:
         board: Callable[[], Board],
         github: GitHub,
         project: Project,
-        feature_branch: Callable[[], bool] = lambda: False,
+        branches: Callable[[], Branches] = lambda: Branches(False, False),
     ):
         self._board = board
         self._github = github
         self._project = project
-        self._wants_feature_branch = feature_branch
+        self._branches = branches
 
     def workflow(self) -> Workflow:
         return Workflow("new-feature", self._steps, check, self._needs)
 
     def _needs(self) -> tuple[tuple[str, str], ...]:
         """What it does outside. The names of the board depend on the one that is configured."""
-        return (*board_factory.needs(), *GITHUB_NEEDS, *CREATES)
+        return (*board_factory.needs(), *GITHUB_NEEDS, *CREATES, *self._merges())
+
+    def _merges(self) -> tuple[tuple[str, str], ...]:
+        return MERGES if self._branches().merge_parts else ()
 
     def _steps(self, results: dict[str, Any]) -> list[Step]:
         return [
             Step("read-card", "Read the card", "the script checks the card", self.read_card),
             *self._steps_to_design(),
-            *self._steps_of_base(),
+            *self._steps_of_base(results),
             *self._steps_to_build(results),
         ]
 
@@ -191,7 +198,7 @@ class NewFeature:
             ),
         ]
 
-    def _steps_of_base(self) -> list[Step]:
+    def _steps_of_base(self, results: dict[str, Any]) -> list[Step]:
         return [
             Step(
                 "create-repository",
@@ -215,8 +222,7 @@ class NewFeature:
             ),
             Step(
                 "merge-base",
-                "Review the base",
-                "you review and merge the pull request",
+                *_merge_text("the base", results),
                 self.merge_base,
                 corrected_by="base",
             ),
@@ -240,7 +246,7 @@ class NewFeature:
         ]
         # The parts are only known after the split.
         for number, part in enumerate(results.get("split", {}).get("parts", []), start=1):
-            steps += self._steps_of_part(number, part["title"])
+            steps += self._steps_of_part(number, part["title"], results)
         return [
             *steps,
             Step(
@@ -275,7 +281,7 @@ class NewFeature:
             ),
         ]
 
-    def _steps_of_part(self, number: int, title: str) -> list[Step]:
+    def _steps_of_part(self, number: int, title: str, results: dict[str, Any]) -> list[Step]:
         name = f"part-{number}"
         return [
             Step(
@@ -312,8 +318,7 @@ class NewFeature:
             ),
             Step(
                 f"{name}-merge",
-                f"Review part {number}",
-                "you review and merge the pull request",
+                *_merge_text(f"part {number}", results),
                 partial(self.merge_part, number),
                 corrected_by=f"{name}-work",
             ),
@@ -324,12 +329,14 @@ class NewFeature:
     def read_card(self, context: Context) -> Outcome:
         card = self._board().card(context.card)
         # Saved here, so a change in the settings does not move a run that already started.
-        branch = f"feature/{context.run_id}" if self._wants_feature_branch() else None
+        branches = self._branches()
+        branch = f"{FEATURE}{context.run_id}" if branches.feature else None
         return Done(
             {
                 "title": card.title,
                 "original": spec.original_request(card.description),
                 "feature_branch": branch,
+                "merge_parts": branches.merge_parts,
             }
         )
 
@@ -354,9 +361,10 @@ class NewFeature:
         branch = _feature_branch(context.result("read-card"))
         if not branch:
             return ""
+        who = "the script merges them" if _merges_parts(context) else "you merge each one"
         return (
-            f" The pull requests of the parts go to the branch {branch}. The last one takes the "
-            "whole feature to the main branch."
+            f" The pull requests of the parts go to the branch {branch}, and {who}. The last one "
+            "takes the whole feature to the main branch, and only you merge it."
         )
 
     def publish_spec(self, context: Context) -> Outcome:
@@ -651,7 +659,7 @@ class NewFeature:
         criteria = [f"- [x] {i}. {text}" for i, text in enumerate(approved.criteria, start=1)]
         body = "\n".join(
             [
-                f"The whole feature of [{card.code}]({card.url}). You already reviewed each part.",
+                f"The whole feature of [{card.code}]({card.url}). {_reviewed(context)}",
                 "",
                 "## Parts",
                 "",
@@ -672,7 +680,11 @@ class NewFeature:
         )
 
     def merge_feature(self, context: Context) -> Outcome:
-        return self._wait_for_merge(context, context.result("publish-feature"), whole=True)
+        outcome = self._wait_for_merge(context, context.result("publish-feature"), whole=True)
+        if isinstance(outcome, Redo):
+            # The last part started after all the others, so its branch has the whole feature.
+            return Redo(outcome.request, f"part-{len(context.result('split')['parts'])}-work")
+        return outcome
 
     def finish(self, context: Context) -> Outcome:
         self._move(context.card, Stage.FINISHED)
@@ -774,14 +786,22 @@ class NewFeature:
         folder = context.folder("project")
         git.commit(folder, title)
         git.push(folder, branch)
-        return self._open_pull_request(context, branch, self._base(context), title, body)
+        commit = git.current_commit(folder)
+        return self._open_pull_request(context, branch, self._base(context), title, body, commit)
 
     def _open_pull_request(
-        self, context: Context, branch: str, base: str, title: str, body: str
+        self,
+        context: Context,
+        branch: str,
+        base: str,
+        title: str,
+        body: str,
+        commit: str | None = None,
     ) -> Outcome:
         name = self._repository(context)["name"]
-        pull = self._github.open_pull_request(name, branch, base, title, body)
-        return Done({"number": pull.number, "url": pull.url}, f"Opened {pull.url}")
+        pull = self._github.open_pull_request(name, branch, base, title, body, commit)
+        data = {"number": pull.number, "url": pull.url, "commit": commit}
+        return Done(data, f"Opened {pull.url}")
 
     def _wait_for_merge(
         self,
@@ -790,15 +810,23 @@ class NewFeature:
         part: str | None = None,
         whole: bool = False,
     ) -> Outcome:
-        """Only GitHub says that the user approved. Their answer just makes the script look.
+        """Only GitHub says that it was merged. The answer just makes the script look.
 
-        `whole` is for the pull request with all the parts, where no agent works anymore.
+        `whole` is for the pull request with all the parts, which only the user merges.
         """
         answer = context.answer
         if answer and answer.choice == "stop":
             return Stop(answer.note or "Stopped during the review.")
         name = self._repository(context)["name"]
         pull = self._github.pull_request(name, published["number"])
+        problem = ""
+        if pull.state == "open" and not answer and not whole and _merges_parts(context):
+            try:
+                pull = self._github.merge_part(
+                    name, pull.number, published["commit"], self._base(context)
+                )
+            except GitHubError as error:
+                problem = f"The script could not merge it: {error}\n"
         if pull.state == "merged":
             self._move(context.card, Stage.WORKING)
             if part:
@@ -808,7 +836,7 @@ class NewFeature:
         for code in [context.card, part]:
             if code:
                 self._move(code, Stage.WORKING if changes else Stage.WAITING)
-        return Redo(answer.note) if changes else _ask_for_review(pull, context, whole)
+        return Redo(answer.note) if changes else _ask_for_review(pull, context, whole, problem)
 
     def _move(self, code: str, stage: Stage) -> None:
         board = self._board()
@@ -819,22 +847,39 @@ def build(
     board: Callable[[], Board],
     github: GitHub,
     project: Project,
-    feature_branch: Callable[[], bool] = lambda: True,
+    branches: Callable[[], Branches] = config.branches,
 ) -> Workflow:
     """Create the workflow. `board` opens the connection when a step needs it.
 
-    `feature_branch` says, when a run starts, if its parts go to a branch of the feature.
+    `branches` says, when a run starts, where its parts go and who merges them.
     """
-    return NewFeature(board, github, project, feature_branch).workflow()
+    return NewFeature(board, github, project, branches).workflow()
 
 
-def wants_feature_branch() -> bool:
-    return config.feature_branch(config.load())
+def user_branches() -> Branches:
+    return config.branches(config.load())
 
 
 def _feature_branch(card: dict[str, Any]) -> str | None:
     """The branch of the feature. A run from before this choice has nothing about it."""
     return card.get("feature_branch")
+
+
+def _merges_parts(context: Context) -> bool:
+    return context.result("read-card").get("merge_parts", False)
+
+
+def _merge_text(name: str, results: dict[str, Any]) -> tuple[str, str]:
+    """The title and the description of the step that ends with a merge."""
+    if results.get("read-card", {}).get("merge_parts"):
+        return f"Merge {name}", "the script merges it in the branch of the feature"
+    return f"Review {name}", "you review and merge the pull request"
+
+
+def _reviewed(context: Context) -> str:
+    if _merges_parts(context):
+        return "The script merged the parts, so this is the place to review them."
+    return "You already reviewed each part."
 
 
 def _base_branch(context: Context) -> str:
@@ -933,7 +978,10 @@ def _split_schema(most: int) -> dict[str, Any]:
 
 
 def _wrong_split(parts: list[dict[str, Any]], total: int) -> str | None:
-    """Every criterion must be completed by exactly one part."""
+    """Every criterion must be completed by exactly one part, and the titles must be short."""
+    long = [part["title"] for part in parts if len(part["title"]) > MAX_TITLE]
+    if long:
+        return f"These titles have more than {MAX_TITLE} characters: {'; '.join(long)}."
     used = sorted(number for part in parts for number in part["criteria"])
     expected = list(range(1, total + 1))
     if used == expected and all(part["criteria"] for part in parts):
@@ -956,8 +1004,8 @@ def _without_module(parts: list[dict[str, Any]], design: dict[str, Any]) -> str 
     )
 
 
-def _ask_for_review(pull: PullRequest, context: Context, whole: bool) -> Ask:
-    text = f"Review the pull request and merge it on GitHub: {pull.url}"
+def _ask_for_review(pull: PullRequest, context: Context, whole: bool, problem: str) -> Ask:
+    text = f"{problem}Review the pull request and merge it on GitHub: {pull.url}"
     if pull.state == "closed":
         text += "\nIt was closed without a merge. Reopen it on GitHub to continue."
     elif context.answer and context.answer.choice == "merged":
@@ -966,10 +1014,9 @@ def _ask_for_review(pull: PullRequest, context: Context, whole: bool) -> Ask:
         text += "\nTo ask for changes, say what has to change in the note."
     options = {"merged": "I merged it"}
     if whole:
-        text += (
-            "\nIt has the whole feature, and you already reviewed each part. To change something, "
-            "send it to the same branch before the merge."
-        )
+        text += f"\nIt has the whole feature. {_reviewed(context)}"
+    if whole and not _merges_parts(context):
+        text += " To change something, send it to the same branch before the merge."
         return Ask(text, options | {"stop": "End the run"})
     if context.rounds < context.limits.review_rounds:
         options["changes"] = "Ask for changes, described in your note"
@@ -1015,4 +1062,4 @@ def _ask_for_design(proposal: dict[str, Any]) -> Ask:
     )
 
 
-WORKFLOW = build(board_factory.connect, GitHub(), PythonProject(), wants_feature_branch)
+WORKFLOW = build(board_factory.connect, GitHub(), PythonProject(), user_branches)
