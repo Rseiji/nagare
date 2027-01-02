@@ -151,6 +151,10 @@ An update adds what is new and keeps what you changed. A value that you never ch
 
 In the chat, ask for a drawing, such as "draw how the login works". You get an image and a file that you can edit in [excalidraw.com](https://excalidraw.com). Nothing is sent to Excalidraw.
 
+**See if a text looks like AI**
+
+In the chat, give a text in Portuguese or English and ask if it looks written by AI. You get the passages that look like it, with the reason for each one and how strong the sign is. This is often wrong, both ways, so it is a hint and not a proof. Do not use it to accuse anyone. The signs also change with each new model, so the list gets old.
+
 **Measure Nagare**
 
 `python3 scripts/nagare.py benchmark` builds five small projects with real agents and examines each one with tests that they never saw. It only works in this repository, and it uses your subscription. See [the benchmark](benchmarks/README.md).
@@ -166,6 +170,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-acceptance`](skills/nagare-acceptance/SKILL.md) and [`skills/nagare-implement`](skills/nagare-implement/SKILL.md): how one agent writes the tests of a part, and another builds it. The second is adapted from pstack.
 - [`skills/nagare-diagram`](skills/nagare-diagram/SKILL.md): how the chat draws a diagram when you ask, with the program that draws it.
 - [`skills/nagare-rules-check`](skills/nagare-rules-check/SKILL.md): what the chat does when you ask if a repository has too many rules. It uses `/doctor prompt-audit`, from Claude Code, which only you can start.
+- [`skills/nagare-ai-text`](skills/nagare-ai-text/SKILL.md): how the chat points at what looks written by AI in a text. Adapted from humanizer, under the MIT License.
 - [`skills/nagare-existing`](skills/nagare-existing/SKILL.md): what every agent also receives when the project already exists.
 - [`skills/nagare-bug-report`](skills/nagare-bug-report/SKILL.md), [`skills/nagare-reproduce`](skills/nagare-reproduce/SKILL.md) and [`skills/nagare-fix`](skills/nagare-fix/SKILL.md): how the chat writes a bug report, and how agents reproduce the bug and fix it.
 - [`skills/nagare-update`](skills/nagare-update/SKILL.md): how the chat updates Nagare when you ask.
