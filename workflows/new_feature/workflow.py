@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 
-from workflows.engine import board_factory, config, git
+from workflows.engine import board_factory, config, git, review, verify
 from workflows.engine.agent import AgentReply, Level
 from workflows.engine.board import Board, Stage
 from workflows.engine.config import Branches
@@ -26,6 +26,7 @@ from workflows.engine.flow import (
 )
 from workflows.engine.github import CREATES, FEATURE, MERGES, GitHub, GitHubError, PullRequest
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
+from workflows.engine.review import Document
 from workflows.new_feature import levels, spec, usage
 from workflows.new_feature.python_project import PythonProject, bad_library
 
@@ -38,6 +39,9 @@ MAX_TITLE = 60
 """Of a part. It is also the title of its card and of its pull request."""
 
 DECISIONS = {"include": "Accepted", "ignore": "Do not do", "later": "Left for later, do not do"}
+
+AUTHORS = ("design", "split", "build")
+"""The tasks that write what a reviewer reads. Who builds can write a change to the spec."""
 
 _TEXT = {"type": "string", "minLength": 1}
 
@@ -145,7 +149,7 @@ class NewFeature:
         self._branches = branches
 
     def workflow(self) -> Workflow:
-        return Workflow("new-feature", self._steps, check, self._needs)
+        return Workflow("new-feature", self._steps, check, self._needs, AUTHORS)
 
     def _needs(self) -> tuple[tuple[str, str], ...]:
         """What it does outside. The names of the board depend on the one that is configured."""
@@ -157,12 +161,31 @@ class NewFeature:
     def _steps(self, results: dict[str, Any]) -> list[Step]:
         return [
             Step("read-card", "Read the card", "the script checks the card", self.read_card),
-            *self._steps_to_design(),
+            *self._step_of_review(results, "spec"),
+            *self._steps_to_design(results),
             *self._steps_of_base(results),
             *self._steps_to_build(results),
         ]
 
-    def _steps_to_design(self) -> list[Step]:
+    def _step_of_review(self, results: dict[str, Any], name: str) -> list[Step]:
+        """A run that started before the reviewer existed ends without it."""
+        if "read-card" in results and not results["read-card"].get("verify"):
+            return []
+        what = {
+            "spec": f"the {self._spec_name}, before you read it",
+            "design": "the two designs, before you choose",
+            "split": "the parts, before they become cards",
+        }[name]
+        return [
+            Step(
+                f"verify-{name}",
+                f"Verify the {self._spec_name if name == 'spec' else name}",
+                f"another agent looks for mistakes in {what}",
+                partial(self.verify_document, name),
+            )
+        ]
+
+    def _steps_to_design(self, results: dict[str, Any]) -> list[Step]:
         return [
             Step(
                 "approve-spec",
@@ -183,6 +206,7 @@ class NewFeature:
                 self.design,
                 corrected_by="design",
             ),
+            *self._step_of_review(results, "design"),
             Step(
                 "choose-design",
                 "Choose the design",
@@ -237,6 +261,7 @@ class NewFeature:
                 self.split,
                 corrected_by="split",
             ),
+            *self._step_of_review(results, "split"),
             Step(
                 "publish-parts",
                 "Save the parts",
@@ -337,14 +362,84 @@ class NewFeature:
                 "original": spec.original_request(card.description),
                 "feature_branch": branch,
                 "merge_parts": branches.merge_parts,
+                "verify": True,
             }
         )
+
+    def verify_document(self, name: str, context: Context) -> Outcome:
+        if name != "spec" and context.answer:
+            self._move(context.card, Stage.WORKING)
+        outcome = review.check(context, self._document(context, name), skill("nagare-verify"))
+        # Nothing is written in the board before the user approves the spec.
+        if name != "spec" and isinstance(outcome, Ask):
+            self._move(context.card, Stage.WAITING)
+        return outcome
+
+    _spec_name = "spec"
+    _spec_kind = "spec"
+
+    def _document(self, context: Context, name: str) -> Document:
+        """What the reviewer receives. It is never the conversation of who wrote it."""
+        text = self._document_text(context, name)
+        project = self._copy_to_verify(context, name)
+        if name == "spec":
+            card = context.result("read-card")
+            request = card["original"] or "The card has only a title. The user said the rest."
+            attachments = {"The original request": f"{card['title']}\n\n{request}"}
+            return Document(
+                name, self._spec_kind, text, attachments, context.author_model, project=project
+            )
+        attachments = {"The approved spec": context.spec}
+        if name == "split":
+            attachments["The chosen design"] = _design(context)
+        decided = [*review.decided(context), *self._requests(context, name)]
+        if decided:
+            attachments["What the user decided"] = "\n".join(f"- {line}" for line in decided)
+        return Document(name, name, text, attachments, context.model_of(name), name, project)
+
+    def _document_text(self, context: Context, name: str) -> str:
+        if name == "spec":
+            return context.spec
+        if name == "design":
+            return spec.proposal_text(context.result("design"))
+        return spec.split_text(context.result("split")["parts"], spec.parse(context.spec).criteria)
+
+    def _copy_to_verify(self, context: Context, name: str) -> Path | None:
+        """A new project has nothing to show before its base."""
+        return context.folder("project") if name == "split" else None
+
+    def _requests(self, context: Context, name: str) -> list[str]:
+        """What the user asked while the document was written, outside the decisions."""
+        steps = (name, "choose-design") if name == "design" else (name,)
+        return [f"The user asked: {' '.join(note.split())}" for note in context.notes(*steps)]
+
+    def _to_correct(self, context: Context, name: str) -> str:
+        text = review.to_correct(context, name)
+        asked = self._requests(context, name) if text else []
+        if asked:
+            text += "\n\n# What the user asked before\n\n" + "\n".join(f"- {x}" for x in asked)
+        return f"\n\n{text}" if text else ""
+
+    def _require(self, context: Context, *names: str) -> None:
+        """The lock. What is created from here on comes from texts that were verified."""
+        if not _verifies(context):
+            return
+        for name in names:
+            review.require(context, name, self._document_text(context, name))
+        if "design" in names and (
+            context.result("choose-design") not in context.result("design")["options"]
+        ):
+            raise FlowError("The design in use is not one of the two that were verified.")
+        for decision in _decisions(context):
+            if decision["choice"] == "include":
+                review.require_change(context, _describe_decision(decision))
 
     def approve_spec(self, context: Context) -> Outcome:
         if context.answer is None:
             return Ask(
                 f"Do you approve this spec for {context.card.upper()}?\n"
                 f"{self._place(context)}\n\n"
+                f"{review.left(context, 'spec')}"
                 f"{context.spec.strip()}",
                 {"approve": "Write it in the card and start", "reject": "End the run"},
             )
@@ -368,17 +463,28 @@ class NewFeature:
         )
 
     def publish_spec(self, context: Context) -> Outcome:
+        self._require(context, "spec")
         original = context.result("read-card")["original"]
         board = self._board()
         card = board.card(context.card)
-        board.describe(card, spec.card_text(context.spec, original))
+        board.describe(card, spec.card_text(context.spec, original, changes=_changes(context)))
         board.move(card, Stage.WORKING)
         return Done()
 
     def design(self, context: Context) -> Outcome:
-        prompt = f"{self._skill(context, 'nagare-design')}\n\n# The approved spec\n\n{context.spec}"
+        prompt = (
+            f"{self._skill(context, 'nagare-design')}\n\n# The approved spec\n\n{context.spec}"
+            f"{decided_text(context)}{self._to_correct(context, 'design')}"
+        )
         folder = self._design_folder(context)
-        reply = ask_agent(context, prompt, "design", folder, data_schema=DESIGN_SCHEMA)
+        reply = ask_agent(
+            context,
+            prompt,
+            "design",
+            folder,
+            data_schema=review.schema(context, "design", DESIGN_SCHEMA),
+            reviewed=review.correction(context, "design"),
+        )
         if not isinstance(reply, AgentReply):
             return reply
         if len(reply.data["options"]) != 2 or reply.data["recommended"] not in (1, 2):
@@ -387,7 +493,8 @@ class NewFeature:
         bad = [name for name in names if bad_library(name)]
         if bad:
             return Failed(f"These are not plain package names, as PyPI writes them: {bad}.")
-        return Done(reply.data)
+        error = review.take_answers(context, "design", reply.data)
+        return Failed(error) if error else Done(reply.data)
 
     def _design_folder(self, context: Context) -> str:
         """What the agent sees while it designs. A new project has nothing to see."""
@@ -399,9 +506,10 @@ class NewFeature:
         card = board.card(context.card)
         if context.answer is None:
             board.move(card, Stage.WAITING)
-            return _ask_for_design(proposal)
+            return _ask_for_design(proposal, review.left(context, "design"))
         board.move(card, Stage.WORKING)
         if context.answer.choice == "redo":
+            review.restart(context, "design")
             return Redo(context.answer.note or "The user wants two different options.")
         return Done(proposal["options"][int(context.answer.choice) - 1])
 
@@ -418,6 +526,7 @@ class NewFeature:
     # The base of the project.
 
     def create_repository(self, context: Context) -> Outcome:
+        self._require(context, "spec", "design")
         repository = self._github.create_repository(context.repository, context.run_id)
         folder = context.folder("project")
         git.clone(repository.clone_url, folder)
@@ -469,16 +578,22 @@ class NewFeature:
     # The parts.
 
     def split(self, context: Context) -> Outcome:
-        prompt = self._task(context, "nagare-split")
+        prompt = self._task(context, "nagare-split") + self._to_correct(context, "split")
         self._show_base(context)
         reply = ask_agent(
-            context, prompt, "split", "project", data_schema=_split_schema(context.limits.parts)
+            context,
+            prompt,
+            "split",
+            "project",
+            data_schema=review.schema(context, "split", _split_schema(context.limits.parts)),
+            reviewed=review.correction(context, "split"),
         )
         if not isinstance(reply, AgentReply):
             return reply
         parts = reply.data["parts"]
         error = _wrong_split(parts, len(spec.parse(context.spec).criteria))
         error = error or _without_module(parts, context.result("choose-design"))
+        error = error or review.take_answers(context, "split", reply.data)
         if error:
             return Failed(error)
         lines, leveled = [], []
@@ -497,8 +612,12 @@ class NewFeature:
         self._start_branch(context, _base_branch(context))
 
     def publish_parts(self, context: Context) -> Outcome:
+        self._require(context, "spec", "design", "split")
         board = self._board()
         feature = board.card(context.card)
+        if context.documents.get("split", {}).get("decisions"):
+            # The user decided something after the design was saved there.
+            board.describe(feature, self._card_text(context))
         criteria = spec.parse(context.spec).criteria
         cards = []
         for number, part in enumerate(context.result("split")["parts"], start=1):
@@ -515,6 +634,7 @@ class NewFeature:
     # Each part, from its tests to the merge.
 
     def start_part(self, number: int, context: Context) -> Outcome:
+        self._require(context, "spec", "design", "split")
         board = self._board()
         feature = board.card(context.card)
         if context.answer and context.answer.choice == "stop":
@@ -564,12 +684,10 @@ class NewFeature:
 
     def build_part(self, number: int, context: Context) -> Outcome:
         answer = context.answer
-        if answer and answer.choice in ("include", "ignore", "later"):
+        if answer and answer.choice in ("ignore", "later", "drop"):
             self._record_decision(context, number)
-            if answer.choice == "include":
-                # The tests were written before this change, so they come again.
-                change = _describe_decision(context.decisions[-1])
-                return Redo(f"The user accepted a change: {change}", f"part-{number}-tests")
+        elif answer and answer.choice in ("include", "rewrite", "anyway"):
+            return self._accept_change(context, number)
         self._start_branch(context, _part_branch(context, number))
         prompt = f"{self._task(context, 'nagare-implement')}\n\n{_part_text(context, number)}"
         reply = self._ask_to_edit(
@@ -578,6 +696,33 @@ class NewFeature:
         if not isinstance(reply, AgentReply):
             return reply
         return Done({"notes": reply.summary}, reply.summary)
+
+    def _accept_change(self, context: Context, number: int) -> Outcome:
+        """The reviewer reads the change before it goes to the card and to new tests."""
+        change = _describe_decision(_decisions(context)[-1])
+        warnings = ""
+        if _verifies(context):
+            if context.answer.choice != "anyway":
+                # What was decided before, without the change itself.
+                earlier = [*review.decided(context), *_describe_decisions(context)[:-1]]
+                attachments = {"The approved spec": context.spec}
+                if earlier:
+                    attachments["What the user decided"] = "\n".join(f"- {x}" for x in earlier)
+                problems = review.check_change(
+                    context,
+                    change,
+                    attachments,
+                    context.model_of(f"part-{number}-work"),
+                    context.folder("project"),
+                    skill("nagare-verify"),
+                )
+                if review.blocks(problems):
+                    return _ask_about_change(change, problems)
+                warnings = verify.describe_problems(problems)
+            review.accept_change(context, change)
+        self._record_decision(context, number)
+        # The tests were written before this change, so they come again.
+        return Redo(f"The user accepted a change: {change}", f"part-{number}-tests", warnings)
 
     def check_part(self, number: int, context: Context) -> Outcome:
         tests = context.result(f"part-{number}-tests")["text"]
@@ -691,7 +836,7 @@ class NewFeature:
         cards = context.result("publish-parts")["cards"]
         usage.comment_total(self._board(), context, [card["code"] for card in cards])
         totals = context.totals
-        later = sum(decision["choice"] == "later" for decision in context.decisions)
+        later = sum(decision["choice"] == "later" for decision in _decisions(context))
         lines = [
             f"{context.card.upper()} is done: https://github.com/"
             f"{self._repository(context)['name']}",
@@ -726,21 +871,16 @@ class NewFeature:
 
     def _task(self, context: Context, name: str) -> str:
         """What every agent after the design receives."""
-        text = f"{self._skill(context, name)}\n\n# The approved spec\n\n{context.spec}\n\n"
-        lines = [
-            f"- {DECISIONS[decision['choice']]}: {_describe_decision(decision)}"
-            for decision in context.decisions
-            if decision["choice"] in DECISIONS
-        ]
-        if lines:
-            text += "# What the user decided during the work\n\n" + "\n".join(lines) + "\n\n"
-        return text + _design(context)
+        return (
+            f"{self._skill(context, name)}\n\n# The approved spec\n\n{context.spec}"
+            f"{decided_text(context)}\n\n{_design(context)}"
+        )
 
     def _record_decision(self, context: Context, number: int) -> None:
         """Write in the board what the user decided about work outside the plan."""
         board = self._board()
         feature = board.card(context.card)
-        decision = context.decisions[-1]
+        decision = _decisions(context)[-1]
         text = _describe_decision(decision)
         name = f"part-{number}-decision-{len(context.decisions)}"
         if decision["choice"] == "include":
@@ -865,6 +1005,11 @@ def _feature_branch(card: dict[str, Any]) -> str | None:
     return card.get("feature_branch")
 
 
+def _verifies(context: Context) -> bool:
+    """If a reviewer reads the documents of this run."""
+    return context.result("read-card").get("verify", False)
+
+
 def _merges_parts(context: Context) -> bool:
     return context.result("read-card").get("merge_parts", False)
 
@@ -895,13 +1040,46 @@ def _describe_decision(decision: dict[str, Any]) -> str:
     return f"{text} (note of the user: {decision['note']})" if decision["note"] else text
 
 
+def _decisions(context: Context) -> list[dict[str, Any]]:
+    """What the user decided about work outside the spec, with the last word on each one."""
+    found: list[dict[str, Any]] = []
+    for decision in context.decisions:
+        if decision["choice"] in DECISIONS:
+            found.append(decision)
+        elif decision["choice"] == "rewrite" and decision["note"]:
+            found[-1] = {**found[-1], "subject": decision["note"], "note": None}
+        elif decision["choice"] == "drop":
+            found[-1] = {**found[-1], "choice": "ignore"}
+    return found
+
+
+def _describe_decisions(context: Context) -> list[str]:
+    return [
+        f"{DECISIONS[decision['choice']]}: {_describe_decision(decision)}"
+        for decision in _decisions(context)
+    ]
+
+
+def decided_text(context: Context) -> str:
+    """For the prompt of an agent."""
+    lines = [f"- {line}" for line in [*review.decided(context), *_describe_decisions(context)]]
+    return "\n\n# What the user decided during the work\n\n" + "\n".join(lines) if lines else ""
+
+
 def _changes(context: Context) -> str:
+    """For the card."""
+    decided = [f"- {line}" for line in review.decided(context)]
     accepted = [
         f"- {_describe_decision(decision)}"
-        for decision in context.decisions
+        for decision in _decisions(context)
         if decision["choice"] == "include"
     ]
-    return "\n".join(["## Changes accepted during the work", "", *accepted]) if accepted else ""
+    texts = []
+    if decided:
+        texts.append("\n".join(["## Decided after the review", "", *decided]))
+    if accepted:
+        texts.append("\n".join(["## Changes accepted during the work", "", *accepted]))
+    return "\n\n".join(texts)
 
 
 def _part(context: Context, number: int) -> dict[str, Any]:
@@ -1048,16 +1226,24 @@ def _ask_about(reply: AgentReply, building: bool = False) -> Ask:
     )
 
 
-def _ask_for_design(proposal: dict[str, Any]) -> Ask:
-    first, second = proposal["options"]
-    texts = [
-        spec.design_text(option, f"## Option {number}")
-        for number, option in enumerate(proposal["options"], start=1)
-    ]
+def _ask_about_change(change: str, problems: list[verify.Problem]) -> Ask:
     return Ask(
-        "Which design do you choose?\n\n"
-        + "\n\n".join(texts)
-        + f"\n\nThe agent recommends option {proposal['recommended']}: {proposal['reason']}",
+        f"The reviewer found problems in the change that you accepted:\n{change}\n\n"
+        f"{verify.describe_problems(problems)}",
+        {
+            "rewrite": "Write the whole change again, in the note. The reviewer reads it too",
+            "anyway": "Do the change as it is",
+            "drop": "Do not do it, and leave a comment in the card",
+            "stop": "End the run",
+        },
+        subject=change,
+    )
+
+
+def _ask_for_design(proposal: dict[str, Any], problems: str) -> Ask:
+    first, second = proposal["options"]
+    return Ask(
+        f"Which design do you choose?\n\n{problems}{spec.proposal_text(proposal)}",
         {"1": first["name"], "2": second["name"], "redo": "Ask for other options, with your note"},
     )
 

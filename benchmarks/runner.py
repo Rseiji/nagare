@@ -19,7 +19,7 @@ from typing import Any
 
 from benchmarks import exam
 from benchmarks.fakes import FakeBoard, FakeGitHub
-from workflows.engine import flow, sandbox, state
+from workflows.engine import flow, roster, sandbox, state
 from workflows.engine.agent import Agent
 from workflows.engine.results import benchmarks_dir
 from workflows.engine.roster import Roster
@@ -133,6 +133,7 @@ def _run(
     github = FakeGitHub(kept)
     workflow = new_feature.build(lambda: board, github, PythonProject())
     workflow.check(project.spec, project.name)
+    (table or roster.load()).refuse_without_reviewer(workflow.authors, None)
     first = flow.first_step(workflow)
     run = state.create_run(workflow.name, card, project.spec, first, project.name)
     began = time.monotonic()
@@ -164,7 +165,7 @@ def _run(
         "passed": score.passed if score else None,
         "total": score.total if score else None,
         "failures": score.failures if score else [],
-        "corrections": events.count("failed"),
+        "corrections": events.count("failed") + events.count("returned"),
         "calls_to_user": _unplanned(run),
         "minutes": round(seconds / 60, 1),
         "cost_usd": round(flow.spent(run), 2),

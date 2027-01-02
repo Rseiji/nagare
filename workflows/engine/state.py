@@ -46,6 +46,12 @@ class Run:
     def spec(self) -> str:
         return (self.path / "spec.md").read_text(encoding="utf-8")
 
+    def write_spec(self, text: str) -> None:
+        """Replace the spec in one move, before it is approved."""
+        temporary = self.path / "spec.md.tmp"
+        temporary.write_text(text, encoding="utf-8")
+        os.replace(temporary, self.path / "spec.md")
+
     def log(self, event: str, **details: Any) -> None:
         self.data["history"].append({"at": now(), "event": event, **details})
 
@@ -63,7 +69,12 @@ class Run:
 
 
 def create_run(
-    workflow: str, card: str, spec: str, first_step: str, repository: str | None = None
+    workflow: str,
+    card: str,
+    spec: str,
+    first_step: str,
+    repository: str | None = None,
+    author_model: str | None = None,
 ) -> Run:
     """Create a run for a card, unless the card already has an unfinished one."""
     card = card.lower()
@@ -92,6 +103,7 @@ def create_run(
                     "workflow": workflow,
                     "card": card,
                     "repository": repository,
+                    "author_model": author_model,
                     "status": "ready",
                     "step": first_step,
                     "running": False,

@@ -6,7 +6,7 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
 
 ## The flow
 
-🙋 is where it stops and waits for you. 🔀 is where the script merges, or you with `git.mergeParts` off. ★ is what `new-feature` does not have. ◆ is only with [the branch of the feature](../new_feature/README.md#the-branch-of-the-feature), which is on by default.
+🙋 is where it stops and waits for you. 🔍 is where [another agent looks for mistakes](../new_feature/README.md#the-verification-of-the-documents), with a copy of the project, and it can also stop there to ask you. 🔀 is where the script merges, or you with `git.mergeParts` off. ★ is what `new-feature` does not have. ◆ is only with [the branch of the feature](../new_feature/README.md#the-branch-of-the-feature), which is on by default.
 
 ```
  Card
@@ -15,14 +15,18 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
    copies it to this machine, installs it
    and finds which checks pass today
       ↓
+ Spec ── 🔍 the chat corrects it
+      ↓
  Spec + how it will be checked ─ 🙋 you approve both
       ↓
  Two designs, made by an agent
- that read the code ★ ────────── 🙋 you choose one
-      ↓
+ that read the code ★ ── 🔍 their author corrects them
+      ↓ ──────────────────────── 🙋 you choose one
  Create the branch of the feature ◆
       ↓
- Split into parts (each one is a subtask in the board)
+ Split into parts ── 🔍 its author corrects it
+      ↓
+ Each part becomes a subtask in the board
       ↓
  ┌─ For each part, one at a time ──────────────────┐
  │  an agent writes the tests                      │
@@ -50,6 +54,32 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
 ```
 
 The main branch is the default one of the project, whatever its name is. There is no base and no new repository. The first pull request already has a part of the feature.
+
+## Who does what
+
+| Step | Who | What happens |
+| :- | :- | :- |
+| Read the card | Script | Keeps the title and the original request |
+| Study the project | Script | Copies it, installs it and finds how to check it |
+| Verify the spec | Agent | Looks for mistakes in it, also in what it says about the code. The chat corrects them |
+| Approve the spec | You | You also see how the work will be checked. Nothing is written anywhere before this |
+| Save the spec | Script | Writes the approved spec in the card |
+| Design | Agent | Reads the code, proposes two designs and recommends one |
+| Verify the design | Another agent | Looks for mistakes in both designs. Who wrote them corrects them |
+| Choose the design | You | Pick one, or ask for other options |
+| Save the design | Script | Writes your choice in the card |
+| Create the branch of the feature | Script | Creates it on GitHub, from the main branch |
+| Split the feature | Agent | Gives every criterion to exactly one part. The script gives the level |
+| Verify the split | Another agent | Looks for mistakes in the parts. Who split the feature corrects them |
+| Save the parts | Script | Creates a subtask in the board for each part |
+| Tests of a part | Agent | Writes at least one test for each criterion of the part |
+| Build a part | Another agent | Builds it, without seeing those tests |
+| Check a part | Script | Asks you if an old test or a setting changed. Then it runs the old tests, the new ones and the style |
+| Merge a part | Script | Opens the pull request and merges it in the branch of the feature |
+| Final check | Script | Checks every criterion and every old test, with all the parts together |
+| Review the feature | You | One pull request with everything. You review it, ask for changes or merge it |
+| Check the main branch | Script | Does the final check again, in the main branch |
+| Finish | Script | Moves the card to Done and comments what everything used |
 
 ## How it finds the check
 
@@ -83,6 +113,7 @@ The script refuses a project that is not in Python, that is archived, where you 
 
 ## Weak points
 
+- The weak points of [the verification](../new_feature/README.md#weak-points) are the same. Here it also reads the code, so it costs more.
 - If the main branch changes during a long feature, the last pull request can have conflicts, and you solve them on GitHub. The script does not bring the changes of the main branch to the branch of the feature.
 - The problems with the other work of the main branch only appear after the last merge, when the script checks it. The CI of the project, if it has one, can find them before.
 - The CI of the project may only run in pull requests to the main branch. Then it runs for the whole feature, and not for each part. When it does run for a part, the script does not wait for it before the merge.

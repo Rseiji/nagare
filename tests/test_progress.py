@@ -28,7 +28,7 @@ def a_run(step, results=None):
 
 def test_the_bar_has_no_end_until_the_feature_is_split():
     shown = progress.started(a_run("design"), new_feature.WORKFLOW)
-    assert shown == ("\n🤖 Design: an agent proposes two designs\n   ███░…  step 4 of at least 15")
+    assert shown == ("\n🤖 Design: an agent proposes two designs\n   ████░…  step 5 of at least 18")
 
 
 @pytest.mark.parametrize("workflow", [new_feature.WORKFLOW, add_feature.WORKFLOW])

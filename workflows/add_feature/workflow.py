@@ -26,7 +26,7 @@ from workflows.engine.flow import (
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
 from workflows.engine.github import GitHub
 from workflows.new_feature import levels, spec
-from workflows.new_feature.workflow import NewFeature, skill, user_branches
+from workflows.new_feature.workflow import AUTHORS, NewFeature, skill, user_branches
 
 MAX_DIFF = 6000
 """How much of a change the question shows. The pull request has all of it."""
@@ -64,7 +64,7 @@ def check(text: str, repository: str | None) -> None:
 
 class AddFeature(NewFeature):
     def workflow(self) -> Workflow:
-        return Workflow("add-feature", self._steps, check, self._needs)
+        return Workflow("add-feature", self._steps, check, self._needs, AUTHORS)
 
     def _needs(self) -> tuple[tuple[str, str], ...]:
         """What it does outside. The names of the board depend on the one that is configured."""
@@ -79,7 +79,8 @@ class AddFeature(NewFeature):
                 "the script copies it, installs it and finds out how to check it",
                 self.study,
             ),
-            *self._steps_to_design(),
+            *self._step_of_review(results, "spec"),
+            *self._steps_to_design(results),
             *(
                 [
                     Step(
@@ -120,12 +121,16 @@ class AddFeature(NewFeature):
         text += self._about_branch(context)
         return f"{text}\n\n{_describe_check(repository['check'])}"
 
+    def _copy_to_verify(self, context: Context, name: str) -> Path | None:
+        return context.folder("project")
+
     def _design_folder(self, context: Context) -> str:
         # The branch of the feature does not exist yet.
         git.open_base(context.folder("project"), self._repository(context)["main"])
         return "project"
 
     def create_branch(self, context: Context) -> Outcome:
+        self._require(context, "spec", "design")
         repository = self._repository(context)
         branch = self._open_feature_branch(context, repository["name"], repository["main"])
         return Done(summary=f"The parts go to {branch}.")

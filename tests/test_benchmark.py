@@ -42,6 +42,8 @@ def score(monkeypatch):
 
 def work(request):
     """An agent that does everything right, in one part."""
+    if request.step.startswith("verify-"):
+        return AgentReply("done", "ok", {"problems": []})
     if request.step == "design":
         return AgentReply("done", "ok", {**PROPOSAL, "recommended": 2})
     if request.step == "split":
@@ -95,12 +97,26 @@ def test_an_exam_that_did_not_run_is_not_a_result(score):
 
 def test_a_stuck_agent_is_bad_or_good_depending_on_the_project():
     def stuck(request):
+        if request.step == "verify-spec":
+            return work(request)
         return AgentReply("stuck", "Criteria 2 and 4 contradict each other.")
 
     assert play(EASY, stuck)[1][0]["verdict"] == runner.UNFINISHED
     folder, results = play(IMPOSSIBLE, stuck)
     assert results[0]["verdict"] == runner.PASSED
     assert "contradict each other" in runner.report(folder, results, "abc")
+
+
+def test_a_question_of_the_reviewer_is_bad_or_good_depending_on_the_project():
+    def complains(request):
+        problem = dict.fromkeys(("title", "place", "reason", "situation"), "Criteria 2 and 4")
+        return AgentReply("done", "", {"problems": [{**problem, "quote": "", "severity": "grave"}]})
+
+    (result,) = play(EASY, complains)[1]
+    assert (result["verdict"], result["calls_to_user"]) == (runner.UNFINISHED, 1)
+    (result,) = play(IMPOSSIBLE, complains)[1]
+    assert result["verdict"] == runner.PASSED
+    assert "Criteria 2 and 4" in result["reason"]
 
 
 def test_the_impossible_request_cannot_be_ready():

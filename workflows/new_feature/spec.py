@@ -92,6 +92,29 @@ def part_text(part: dict[str, Any], criteria: list[str], model: str) -> str:
     return "\n".join(lines)
 
 
+def split_text(parts: list[dict[str, Any]], criteria: list[str]) -> str:
+    """The whole split, as one document. It has no model, which the settings can change."""
+    texts = []
+    for number, part in enumerate(parts, 1):
+        lines = [f"## Part {number}: {part['title']}", "", part["description"], ""]
+        lines += ["**Acceptance criteria**", ""]
+        lines += [f"{i}. {criteria[i - 1]}" for i in sorted(part["criteria"])]
+        lines += ["", "**Modules:** " + ", ".join(f"`{name}`" for name in part["modules"])]
+        lines += ["", f"**Level:** {part['level']}. {part['reason']}"]
+        texts.append("\n".join(lines))
+    return "\n\n".join(texts)
+
+
+def proposal_text(proposal: dict[str, Any]) -> str:
+    """The two designs, as the user reads them."""
+    texts = [
+        design_text(option, f"## Option {number}")
+        for number, option in enumerate(proposal["options"], start=1)
+    ]
+    advice = f"The agent recommends option {proposal['recommended']}: {proposal['reason']}"
+    return "\n\n".join([*texts, advice])
+
+
 def design_text(option: dict[str, Any], heading: str = "## Chosen design") -> str:
     """Show one design option in Markdown."""
     lines = [f"{heading}: {option['name']}", "", option["summary"], "", "**Modules**", ""]

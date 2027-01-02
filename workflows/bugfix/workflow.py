@@ -15,7 +15,7 @@ from workflows.engine.board import Board, Stage
 from workflows.engine.flow import Ask, Context, Done, Failed, Outcome, Redo, Step, Stop, Workflow
 from workflows.engine.github import GitHub
 from workflows.new_feature import spec, usage
-from workflows.new_feature.workflow import ask_agent, wrong_tests
+from workflows.new_feature.workflow import ask_agent, decided_text, wrong_tests
 
 MAX_OUTPUT = 3000
 
@@ -45,6 +45,7 @@ class Bugfix(AddFeature):
                 "the script copies it, installs it and finds out how to check it",
                 self.study,
             ),
+            *self._step_of_review(results, "spec"),
             Step(
                 "approve-spec",
                 "Approve the report",
@@ -104,7 +105,11 @@ class Bugfix(AddFeature):
 
     # Before the fix.
 
+    _spec_name = "report"
+    _spec_kind = "bug-report"
+
     def start(self, context: Context) -> Outcome:
+        self._require(context, "spec")
         folder = context.folder("project")
         self._start_branch(context, _branch(context))
         self._project.install(folder, self._facts(context))
@@ -305,7 +310,8 @@ class Bugfix(AddFeature):
         path.write_text(context.result("reproduce")["text"], encoding="utf-8")
 
     def _task(self, context: Context, name: str) -> str:
-        return f"{self._skill(context, name)}\n\n# The approved report\n\n{context.spec}"
+        report = f"# The approved report\n\n{context.spec}{decided_text(context)}"
+        return f"{self._skill(context, name)}\n\n{report}"
 
 
 def build(board: Callable[[], Board], github: GitHub, project: Project) -> Workflow:

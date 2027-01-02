@@ -17,7 +17,7 @@ An update adds what is new and keeps what you changed. A value that you never ch
 | `git.featureBranch` | With `true`, each feature has [a branch of its own](../workflows/new_feature/README.md#the-branch-of-the-feature), which gathers the pull requests of its parts. With `false`, each part goes to the main branch. A run keeps the value it started with |
 | `git.mergeParts` | With `true`, the script merges the pull requests of the parts into the branch of the feature, and you review everything in the last one. With `false`, you merge each one. It does nothing without `git.featureBranch` |
 | `limits.budgetUsd` | The estimated spending of a run, in dollars. Then it asks if it can spend the same again |
-| `limits.corrections` | How often an agent corrects a check that failed, before you are called |
+| `limits.corrections` | How often an agent corrects a check that failed, before you are called. A document that a reviewer sends back has the same limit, in a count of its own |
 | `limits.reviewRounds` | How often you can ask for changes in the same pull request |
 | `limits.reproduceTries` | How often you can give more details of a bug that did not appear |
 | `limits.parts` | The most parts that a feature can have |
@@ -44,7 +44,7 @@ The levels are `simple`, `medium` and `complex`. The script gives one to each pa
 
 ## Who verifies a document
 
-`nagare verify` does not use the tasks. It takes `reviewer`, or `reviewer-alternative` if the first one has the same model as who wrote the document. With both equal to the author, it refuses to start. You can change their models, but `stronger` is always `null`.
+`nagare verify` and the workflows do not use the tasks for this. They take `reviewer`, or `reviewer-alternative` if the first one has the same model as who wrote the document. With both equal to the author, the command refuses to start. A workflow refuses it before it spends anything, for every agent of `design`, `split` and `build`, and the stronger ones too. You can change their models, but `stronger` is always `null`.
 
 The script compares the family, so `opus` and `claude-opus-5-6` are the same. A name that it does not know is compared as it is written.
 
