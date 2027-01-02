@@ -293,6 +293,7 @@ def test_no_step_creates_anything_twice_after_a_crash(start):
         ("12", ["app.py", "tests/test_new.py"], "simple"),
         ("12", ["app.py", "tests/test_app.py"], "medium"),
         ("12", ["app.py", "pyproject.toml"], "complex"),
+        ("12", ["app.py", "pyproject.toml (muda)"], "complex"),
         ("0", ["app.py"], "medium"),
     ],
 )

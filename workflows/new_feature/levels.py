@@ -4,6 +4,7 @@ The agent that splits the feature says which modules each part has and answers q
 no. The level comes from here, so that no agent chooses a model.
 """
 
+import re
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -24,15 +25,20 @@ MAX_SIMPLE_CRITERIA = 3
 
 def modules(part: dict[str, Any]) -> set[str]:
     """The modules of a part, or of a design, without the tests and the documents."""
-    return {
-        name
-        for name in map(clean, part["modules"])
-        if name and not is_test(name) and not is_document(name)
-    }
+    return {name for name in paths(part["modules"]) if not is_test(name) and not is_document(name)}
 
 
-def clean(name: str) -> str:
-    return name.strip().strip("`").removeprefix("./").rstrip("/")
+def paths(names: list[str]) -> set[str]:
+    """Only the files and packages, without what an agent wrote around them.
+
+    A name can come as `app.py (new)`, or with two files, as `app.py and core/data.py`.
+    """
+    found = set()
+    for name in names:
+        text = re.sub(r"\([^)]*\)", " ", name).replace("`", " ").strip()
+        files = [word for word in re.split(r"[\s,;]+", text) if re.search(r"[./]", word)]
+        found |= {path.removeprefix("./").rstrip("/") for path in files or [text]}
+    return found - {"", "."}
 
 
 def is_test(name: str) -> bool:

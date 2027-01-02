@@ -24,7 +24,7 @@ Propose two different designs for the spec below. A person will choose one. Do n
 - The project is in Python. Unless the end of these instructions says that it already exists, it starts from an empty repository.
 - Keep to the spec. Do not add features, settings or layers for a future need.
 - Prefer the standard library. List every other library, because nothing outside the list can be installed later.
-- For each module, give the file or package name and say what it is responsible for, with its main functions and what they receive and return.
+- For each module, the name is only the path of one file or package, such as `app/data.py`. Two files are two modules. Then say what it is responsible for, with its main functions and what they receive and return.
 - Say plainly where each design is weak. A design without a weak point was not examined enough.
 - Write in the language of the spec, in short sentences that someone who did not follow the work can understand.
 

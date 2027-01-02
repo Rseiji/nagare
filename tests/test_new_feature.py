@@ -409,6 +409,14 @@ def test_each_part_becomes_one_subtask(start):
     assert "1. Conta (simple, haiku): 1 module; 1 criterion" in finished[-2]["summary"]
 
 
+def test_a_note_in_the_name_of_a_module_does_not_refuse_the_split():
+    design = {"modules": [{"name": "app.py (muda)"}, {"name": "README.md e CLAUDE.md (mudam)"}]}
+    assert new_feature._without_module(PARTS, design) is None
+    assert "no part: other.py." in new_feature._without_module(
+        PARTS, {"modules": [{"name": "app.py e other.py"}]}
+    )
+
+
 def test_a_module_of_the_design_cannot_be_forgotten(start):
     parts = [{**part, "modules": ["other.py"]} for part in PARTS]
     session = start(writes(), AgentReply("done", "ok", {"parts": parts}), SPLIT)
