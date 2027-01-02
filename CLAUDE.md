@@ -195,6 +195,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The diagrams run with the Python of the machine where the chat is. On Windows, it may not be installed.
 - The size of the text in a diagram is an estimate, so a box can be wider than its text.
 - `nagare-rules-check` depends on `/doctor prompt-audit`, which belongs to Claude Code and can change in an update. Only the user can start it.
+- `nagare-ai-text` is often wrong, both ways. Its result is a hint and not a proof, and must not be used to accuse anyone.
+- The signs in `nagare-ai-text` change with each new model, so the list gets old, and nothing warns about it. The ones in Portuguese were not measured.
 - The weak points of `add-feature` and `bugfix` are in the README of each one. The benchmark does not cover them yet.
 - The weak points of the table of agents are in `config/README.md`.
 - The weak points of the benchmark are in `benchmarks/README.md`.
