@@ -10,6 +10,7 @@ import pytest
 from adapters import claude_hooks, manifests
 from adapters.claude_hooks import Choice, HooksError, decide, read, render
 from adapters.manifests import ManifestError
+from workflows.engine import config
 
 ROOT = Path(__file__).parent.parent
 LINEAR = next(item for item in manifests.load() if item.name == "linear")
@@ -168,7 +169,9 @@ def test_settings_that_cannot_be_read_are_refused(tmp_path, text):
 
 def test_the_example_is_what_nagare_writes():
     example = json.loads((ROOT / "config" / "claude-code.settings.example.json").read_text())
-    assert example == settings(Choice(True, LINEAR.defaults, ("linear",)))
+    assert example == settings(
+        Choice(True, config.choices(config.load())["linear"].groups, ("linear",))
+    )
 
 
 # The files of the services.
@@ -185,7 +188,6 @@ def test_the_template_has_the_fields_of_a_service():
     real = json.loads((manifests.FOLDER / "linear.json").read_text())
     assert template.keys() == real.keys()
     assert template["detect"].keys() == real["detect"].keys()
-    assert template["defaults"].keys() == real["defaults"].keys()
 
 
 @pytest.mark.parametrize(
@@ -199,7 +201,6 @@ def test_the_template_has_the_fields_of_a_service():
         ({"actions": {"read": []}}, "missing"),
         ({"terminal": {"programs": ["a b"], "addresses": []}}, "programs"),
         ({"terminal": {"programs": [], "addresses": ["https://a.com"]}}, "addresses"),
-        ({"defaults": {"enabled": True, "read": "yes", "write": "ask", "delete": "deny"}}, "read"),
     ],
 )
 def test_a_wrong_file_is_refused(tmp_path, changes, message):

@@ -8,8 +8,9 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 
-from workflows.engine import git
+from workflows.engine import board_factory, git
 from workflows.engine.agent import AgentReply, Level
+from workflows.engine.board import Board, Stage
 from workflows.engine.flow import (
     Ask,
     Context,
@@ -24,8 +25,6 @@ from workflows.engine.flow import (
 )
 from workflows.engine.github import CREATES, GitHub, PullRequest
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
-from workflows.engine.linear import NEEDS as LINEAR_NEEDS
-from workflows.engine.linear import Linear, connect
 from workflows.engine.roster import LEVELS
 from workflows.new_feature import spec
 from workflows.new_feature.python_project import PythonProject, bad_library
@@ -34,9 +33,6 @@ ROOT = Path(__file__).resolve().parents[2]
 # In the repository the skills are beside the workflows. Installed, they are in the folder above.
 SKILLS = next(path for path in (ROOT / "skills", ROOT.parent / "skills") if path.is_dir())
 
-WORKING = "In Progress"
-WAITING = "In Review"
-FINISHED = "Done"
 
 MAX_ROUNDS = 3
 """How often the user can ask for changes in the same pull request."""
@@ -133,13 +129,17 @@ class NewFeature:
     The workflow for a project that already exists changes some of them, in `add_feature`.
     """
 
-    def __init__(self, linear: Callable[[], Linear], github: GitHub, project: Project):
-        self._linear = linear
+    def __init__(self, board: Callable[[], Board], github: GitHub, project: Project):
+        self._board = board
         self._github = github
         self._project = project
 
     def workflow(self) -> Workflow:
-        return Workflow("new-feature", self._steps, check, (*LINEAR_NEEDS, *GITHUB_NEEDS, *CREATES))
+        return Workflow("new-feature", self._steps, check, self._needs)
+
+    def _needs(self) -> tuple[tuple[str, str], ...]:
+        """What it does outside. The names of the board depend on the one that is configured."""
+        return (*board_factory.needs(), *GITHUB_NEEDS, *CREATES)
 
     def _steps(self, results: dict[str, Any]) -> list[Step]:
         return [
@@ -293,7 +293,7 @@ class NewFeature:
     # From the card to the approved design.
 
     def read_card(self, context: Context) -> Outcome:
-        card = self._linear().card(context.card)
+        card = self._board().card(context.card)
         return Done({"title": card.title, "original": spec.original_request(card.description)})
 
     def approve_spec(self, context: Context) -> Outcome:
@@ -314,10 +314,10 @@ class NewFeature:
 
     def publish_spec(self, context: Context) -> Outcome:
         original = context.result("read-card")["original"]
-        linear = self._linear()
-        card = linear.card(context.card)
-        linear.describe(card, spec.card_text(context.spec, original))
-        linear.move(card, WORKING)
+        board = self._board()
+        card = board.card(context.card)
+        board.describe(card, spec.card_text(context.spec, original))
+        board.move(card, Stage.WORKING)
         return Done()
 
     def design(self, context: Context) -> Outcome:
@@ -340,19 +340,19 @@ class NewFeature:
 
     def choose_design(self, context: Context) -> Outcome:
         proposal = context.result("design")
-        linear = self._linear()
-        card = linear.card(context.card)
+        board = self._board()
+        card = board.card(context.card)
         if context.answer is None:
-            linear.move(card, WAITING)
+            board.move(card, Stage.WAITING)
             return _ask_for_design(proposal)
-        linear.move(card, WORKING)
+        board.move(card, Stage.WORKING)
         if context.answer.choice == "redo":
             return Redo(context.answer.note or "The user wants two different options.")
         return Done(proposal["options"][int(context.answer.choice) - 1])
 
     def publish_design(self, context: Context) -> Outcome:
-        linear = self._linear()
-        linear.describe(linear.card(context.card), self._card_text(context))
+        board = self._board()
+        board.describe(board.card(context.card), self._card_text(context))
         return Done()
 
     def _card_text(self, context: Context) -> str:
@@ -388,7 +388,7 @@ class NewFeature:
         return Failed(error) if error else Done(summary="Style, types and tests passed.")
 
     def publish_base(self, context: Context) -> Outcome:
-        card = self._linear().card(context.card)
+        card = self._board().card(context.card)
         body = (
             f"The minimal project for [{card.code}]({card.url}), before the feature itself.\n\n"
             "The script checked style, types and tests.\n\n"
@@ -422,12 +422,12 @@ class NewFeature:
         self._start_branch(context, _base_branch(context))
 
     def publish_parts(self, context: Context) -> Outcome:
-        linear = self._linear()
-        feature = linear.card(context.card)
+        board = self._board()
+        feature = board.card(context.card)
         criteria = spec.parse(context.spec).criteria
         cards = []
         for number, part in enumerate(context.result("split")["parts"], start=1):
-            card = linear.create_subtask(
+            card = board.create_subtask(
                 feature,
                 context.run_id,
                 f"part-{number}",
@@ -440,19 +440,19 @@ class NewFeature:
     # Each part, from its tests to the merge.
 
     def start_part(self, number: int, context: Context) -> Outcome:
-        linear = self._linear()
-        feature = linear.card(context.card)
+        board = self._board()
+        feature = board.card(context.card)
         if context.answer and context.answer.choice == "stop":
             return Stop(context.answer.note or "Stopped because the card changed.")
         if not context.answer and not spec.same_text(feature.description, self._card_text(context)):
-            linear.move(feature, WAITING)
+            board.move(feature, Stage.WAITING)
             return Ask(
-                f"The text of {feature.code} changed in Linear after you approved it. "
+                f"The text of {feature.code} changed in the board after you approved it. "
                 "The agents only follow the approved one.",
                 {"keep": "Continue with what was approved", "stop": "End the run"},
             )
-        linear.move(feature, WORKING)
-        linear.move(linear.card(_part_card(context, number)["code"]), WORKING)
+        board.move(feature, Stage.WORKING)
+        board.move(board.card(_part_card(context, number)["code"]), Stage.WORKING)
         self._start_branch(context, _part_branch(context, number))
         return Done(self._prepare_part(context))
 
@@ -560,7 +560,7 @@ class NewFeature:
         return Done(summary=f"Style, types, tests and the {total} criteria passed after the merge.")
 
     def finish(self, context: Context) -> Outcome:
-        self._move(context.card, FINISHED)
+        self._move(context.card, Stage.FINISHED)
         totals = context.totals
         later = sum(decision["choice"] == "later" for decision in context.decisions)
         lines = [
@@ -603,21 +603,21 @@ class NewFeature:
         return text + _design(context)
 
     def _record_decision(self, context: Context, number: int) -> None:
-        """Write in Linear what the user decided about work outside the plan."""
-        linear = self._linear()
-        feature = linear.card(context.card)
+        """Write in the board what the user decided about work outside the plan."""
+        board = self._board()
+        feature = board.card(context.card)
         decision = context.decisions[-1]
         text = _describe_decision(decision)
         name = f"part-{number}-decision-{len(context.decisions)}"
         if decision["choice"] == "include":
-            linear.describe(feature, self._card_text(context))
+            board.describe(feature, self._card_text(context))
         elif decision["choice"] == "ignore":
-            linear.comment(feature, context.run_id, name, f"Left out by the user: {text}")
+            board.comment(feature, context.run_id, name, f"Left out by the user: {text}")
         else:
             title = decision["subject"].splitlines()[0][:80]
-            linear.create_subtask(feature, context.run_id, name, title, text)
-        linear.move(feature, WORKING)
-        linear.move(linear.card(_part_card(context, number)["code"]), WORKING)
+            board.create_subtask(feature, context.run_id, name, title, text)
+        board.move(feature, Stage.WORKING)
+        board.move(board.card(_part_card(context, number)["code"]), Stage.WORKING)
 
     def _start_branch(self, context: Context, branch: str) -> None:
         git.start_branch(context.folder("project"), branch, self._repository(context)["main"])
@@ -668,24 +668,24 @@ class NewFeature:
         name = self._repository(context)["name"]
         pull = self._github.pull_request(name, published["number"])
         if pull.state == "merged":
-            self._move(context.card, WORKING)
+            self._move(context.card, Stage.WORKING)
             if part:
-                self._move(part, FINISHED)
+                self._move(part, Stage.FINISHED)
             return Done(summary=f"{pull.url} was merged.")
         changes = answer and answer.choice == "changes" and answer.note
         for code in [context.card, part]:
             if code:
-                self._move(code, WORKING if changes else WAITING)
+                self._move(code, Stage.WORKING if changes else Stage.WAITING)
         return Redo(answer.note) if changes else _ask_for_review(pull, context)
 
-    def _move(self, code: str, state: str) -> None:
-        linear = self._linear()
-        linear.move(linear.card(code), state)
+    def _move(self, code: str, stage: Stage) -> None:
+        board = self._board()
+        board.move(board.card(code), stage)
 
 
-def build(linear: Callable[[], Linear], github: GitHub, project: Project) -> Workflow:
-    """Create the workflow. `linear` opens the connection when a step needs it."""
-    return NewFeature(linear, github, project).workflow()
+def build(board: Callable[[], Board], github: GitHub, project: Project) -> Workflow:
+    """Create the workflow. `board` opens the connection when a step needs it."""
+    return NewFeature(board, github, project).workflow()
 
 
 def _base_branch(context: Context) -> str:
@@ -842,4 +842,4 @@ def _ask_for_design(proposal: dict[str, Any]) -> Ask:
     )
 
 
-WORKFLOW = build(connect, GitHub(), PythonProject())
+WORKFLOW = build(board_factory.connect, GitHub(), PythonProject())

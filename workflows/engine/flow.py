@@ -271,8 +271,8 @@ class Workflow:
     """Receives the results so far, so a step can define the ones after it."""
     check: Callable[[str, str | None], None] = lambda spec, repository: None
     """Refuses a spec or a repository name before the run exists."""
-    needs: tuple[tuple[str, str], ...] = ()
-    """The service and the name of each action it uses outside."""
+    needs: Callable[[], tuple[tuple[str, str], ...]] = tuple
+    """The service and the name of each action it uses outside, with the configuration of now."""
 
 
 @dataclass(frozen=True)

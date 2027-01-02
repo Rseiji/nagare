@@ -1,17 +1,17 @@
-"""GitHub and Linear without the real services, for the tests and for the benchmark."""
+"""GitHub and the board without the real services, for the tests and for the benchmark."""
 
 import subprocess
 
+from workflows.engine.board import Card, Stage
 from workflows.engine.github import GitHubError, PullRequest, Repository
-from workflows.engine.linear import Card
 
 
-class FakeLinear:
+class FakeBoard:
     """Keeps the cards in memory. Each new card gets the next code."""
 
     def __init__(self, description="Quero contar palavras.", code="RSE-1", title="Contador"):
         self.feature = code
-        self.cards = {code: Card("id", code, title, description, "Todo", "url", "team", None)}
+        self.cards = {code: Card("id", code, title, description, "Todo", "url")}
         self.created = {}
         self.comments = {}
         self.moves = []
@@ -37,6 +37,7 @@ class FakeLinear:
         return self._change(card, description=description)
 
     def move(self, card, state):
+        state = state.value if isinstance(state, Stage) else state
         self.moves.append((card.code, state))
         return self._change(card, state=state)
 
@@ -49,7 +50,7 @@ class FakeLinear:
             team, number = self.feature.split("-")
             code = f"{team}-{int(number) + len(self.cards)}"
             self.created[key] = code
-            self.cards[code] = Card(code, code, title, description, "Backlog", "url", "team", None)
+            self.cards[code] = Card(code, code, title, description, "Backlog", "url")
         return self.cards[self.created[key]]
 
 

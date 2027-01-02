@@ -1,4 +1,4 @@
-"""Asks the user what is allowed in each service, and writes the hooks.
+"""Asks the user what is allowed in each service. Writes the settings and the hooks.
 
 It only works in a real terminal, so an agent cannot answer in the place of the user.
 """
@@ -16,6 +16,8 @@ from pathlib import Path
 from adapters import claude_code, claude_hooks, manifests
 from adapters.claude_hooks import Choice, HooksError
 from adapters.manifests import GROUPS, Manifest
+from workflows.engine import config
+from workflows.engine.config import CONNECTION
 
 LABELS = {"read": "Reading", "write": "Creating and changing", "delete": "Deleting and merging"}
 DECISIONS = {"allow": "Allow", "ask": "Ask me each time", "deny": "Block"}
@@ -23,7 +25,6 @@ WAYS = {
     False: "With nagare or its own connection",
     True: "Only with nagare. Block its connection and the terminal, in every project",
 }
-CONNECTION = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class Cancelled(Exception):
@@ -35,18 +36,20 @@ def run() -> None:
         raise HooksError("`nagare configure` needs a terminal, because only the user can answer.")
     path = claude_code.settings_file()
     known = manifests.load()
-    before = path.read_bytes() if path.exists() else None
-    settings = claude_hooks.load(path)
+    mine = config.user_file()
+    before = {file: _content(file) for file in (mine, path)}
+    data, settings = config.load(), claude_hooks.load(path)
     print("Use the arrows and Enter. To leave without saving, press q.")
     print("Looking for the connections of Claude Code...", flush=True)
     found = connections()
     try:
-        choices = interview(known, claude_hooks.read(settings), found)
+        choices = interview(known, config.choices(data), found)
         updated = claude_hooks.render(settings, known, choices)
-        if updated == settings:
+        chosen = config.with_choices(data, choices)
+        if (chosen, updated) == (data, settings) and mine.exists():
             print("\nNothing changed.")
             return
-        print(f"\nThis goes to {path}:")
+        print(f"\nThis goes to {mine}, and to the hooks in {path}:")
         for manifest in known:
             print(describe(manifest, choices[manifest.name]))
         print("Your other hooks and settings stay as they are.")
@@ -55,8 +58,19 @@ def run() -> None:
     except (Cancelled, KeyboardInterrupt, EOFError):
         print("\nCancelled. Nothing was saved.")
         return
-    backup = save(path, before, updated)
-    print(f"\nSaved in {path}" + (f"\nWhat was there before is in {backup}" if backup else ""))
+    for file, content in before.items():
+        if _content(file) != content:
+            raise HooksError(f"{file} changed while you answered. Nothing was saved. Try again.")
+    # If it stops between the two, they are different, and Nagare refuses every action.
+    backups = [config.save(chosen) if chosen != data or not mine.exists() else None]
+    backups.append(save(path, updated) if updated != settings else None)
+    print(f"\nSaved in {mine} and {path}")
+    for backup in filter(None, backups):
+        print(f"What was there before is in {backup}")
+
+
+def _content(path: Path) -> bytes | None:
+    return path.read_bytes() if path.exists() else None
 
 
 def _in_terminal() -> bool:
@@ -85,12 +99,12 @@ def interview(
 ) -> dict[str, Choice]:
     answers = {}
     for manifest in known:
-        now = current.get(manifest.name)
-        groups = {**manifest.defaults, **(now.groups if now else {})}
+        now = current[manifest.name]
+        groups = dict(now.groups)
         enabled = choose(
             f"{manifest.title}: use it with Nagare and Claude?",
             {True: "Yes", False: "No, block everything"},
-            now.enabled if now else manifest.enabled,
+            now.enabled,
         )
         if enabled:
             for group in GROUPS:
@@ -98,9 +112,9 @@ def interview(
                     question = f"{manifest.title}: {LABELS[group].lower()}"
                     groups[group] = choose(question, DECISIONS, groups[group])
         names = {name for name, address in found.items() if _same_server(address, manifest.server)}
-        names |= set(now.connections if now else ())
+        names |= set(now.connections)
         connections = ask_names(manifest, sorted(names))
-        closed = now.only_nagare if now else False
+        closed = now.only_nagare
         if enabled:
             closed = choose(f"{manifest.title}: how can the chat use it?", WAYS, closed)
         answers[manifest.name] = Choice(enabled, groups, connections, closed)
@@ -146,11 +160,9 @@ def terminal(manifest: Manifest) -> list[str]:
     return [*manifest.programs, *(f"curl and wget to {name}" for name in manifest.addresses)]
 
 
-def save(path: Path, before: bytes | None, settings: dict) -> Path | None:
-    """Write the settings, unless someone changed them since they were read."""
-    if (path.read_bytes() if path.exists() else None) != before:
-        raise HooksError(f"{path} changed while you answered. Nothing was saved. Try again.")
-    backup = None
+def save(path: Path, settings: dict) -> Path | None:
+    """Write the settings of Claude Code, and keep what was there."""
+    backup, before = None, _content(path)
     if before is not None:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         backup = path.parent / claude_code.PROGRAM / "backups" / stamp / path.name

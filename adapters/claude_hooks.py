@@ -1,8 +1,9 @@
 """The access rules of the user, as hooks in the settings.json of Claude Code.
 
-This file is the only place of the rules. Claude Code applies them to the connections of the
-chat, and Nagare runs the same hooks before its own actions. Each rule covers both: an action
-of Nagare has the name nagare__<service>__<action>, which no tool of Claude Code has.
+They are made from the settings of Nagare, which are in `workflows/engine/config.py`. Claude Code
+applies them to the connections of the chat, and Nagare runs the same hooks before its own actions.
+Each rule covers both: an action of Nagare has the name nagare__<service>__<action>, which no tool
+of Claude Code has.
 """
 
 import copy
@@ -88,6 +89,14 @@ def read(settings: dict[str, Any]) -> dict[str, Choice]:
             elif rule.group in GROUPS:
                 choice.groups[rule.group] = rule.decision
     return found
+
+
+def follow(settings: dict[str, Any], manifest: Manifest, choice: Choice) -> bool:
+    """Whether the hooks say the same as the choice. They do not if someone changed only one."""
+    expected = read(render({}, [manifest], {manifest.name: choice}))
+    denied = settings.get("permissions", {}).get("deny", [])
+    closed = not choice.only_nagare or set(terminal_rules(manifest)) <= set(denied)
+    return closed and read(settings).get(manifest.name) == expected[manifest.name]
 
 
 def render(

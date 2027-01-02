@@ -14,9 +14,10 @@ from adapters.manifests import ManifestError
 from workflows import example
 from workflows.add_feature import workflow as add_feature
 from workflows.bugfix import workflow as bugfix
-from workflows.engine import flow, gate, git, linear, mcp, roster, state
+from workflows.engine import board_factory, flow, gate, git, mcp, roster, state
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
+from workflows.engine.config import SettingsError
 from workflows.engine.flow import FlowError, Workflow
 from workflows.engine.gate import AccessError, NeedsApproval
 from workflows.engine.git import GitError
@@ -37,6 +38,7 @@ ERRORS = (
     StateError,
     FlowError,
     McpError,
+    SettingsError,
     InstallError,
     RosterError,
     HooksError,
@@ -85,21 +87,21 @@ def act(options: argparse.Namespace) -> int:
 
 
 def _board_show(options: argparse.Namespace) -> str:
-    service = linear.connect()
+    service = board_factory.connect()
     card = service.card(options.card)
     text = f"{card.code}  {card.state}  {card.title}\n{card.url}\n\n{card.description}".rstrip()
     return "\n\n".join([text, *(f"--- Comment\n{body}" for body in service.comments(card))])
 
 
 def _board_search(options: argparse.Namespace) -> str:
-    found = linear.connect().search(options.text)
-    lines = [f"{item['identifier']}  {item['status']}  {item['title']}" for item in found]
+    found = board_factory.connect().search(options.text)
+    lines = [f"{item.code}  {item.state}  {item.title}" for item in found]
     return "\n".join(lines) or "Nothing was found."
 
 
 def _board_create(options: argparse.Namespace) -> str:
     text = _read(options.text_file).strip()
-    card = linear.connect().create(options.project, options.title, text)
+    card = board_factory.connect().create(options.project, options.title, text)
     return f"{card.code} is in {card.state}: {card.url}"
 
 
@@ -107,20 +109,20 @@ def _board_edit(options: argparse.Namespace) -> str:
     text = _text(options.text_file) if options.text_file else None
     if not options.title and not text:
         raise StateError("Use --title, --text-file or both.")
-    service = linear.connect()
+    service = board_factory.connect()
     card = service.edit(service.card(options.card), options.title, text)
     return f"{card.code} was changed: {card.url}"
 
 
 def _board_move(options: argparse.Namespace) -> str:
-    service = linear.connect()
+    service = board_factory.connect()
     card = service.move(service.card(options.card), options.state)
     return f"{card.code} is in {card.state}."
 
 
 def _board_comment(options: argparse.Namespace) -> str:
     text = _text(options.text_file)
-    service = linear.connect()
+    service = board_factory.connect()
     card = service.card(options.card)
     # The same text goes to a card only once, so it is safe to try again.
     service.comment(card, "board", text, text)
@@ -155,8 +157,9 @@ def _code_show(options: argparse.Namespace) -> str:
 
 
 def login(options: argparse.Namespace) -> int:
-    linear.access().log_in(_show_login)
-    print("Linear is connected.")
+    board = board_factory.provider()
+    board.access().log_in(_show_login)
+    print(f"{board.title} is connected.")
     return 0
 
 
@@ -173,7 +176,7 @@ def start(options: argparse.Namespace) -> int:
     spec = _read(options.spec)
     workflow.check(spec, options.repository)
     roster.load(roster.user_file())
-    gate.refuse_blocked(workflow.needs)
+    gate.refuse_blocked(workflow.needs())
     run = state.create_run(
         workflow.name, options.card, spec, flow.first_step(workflow), options.repository
     )
@@ -378,7 +381,7 @@ def _parser() -> argparse.ArgumentParser:
     _add_board(commands.add_parser("board", help="find, show, create, edit or move a card"))
     _add_code(commands.add_parser("code", help="send a branch, and open or show a pull request"))
 
-    command = commands.add_parser("login", help="connect Nagare to Linear, in the browser")
+    command = commands.add_parser("login", help="connect Nagare to the board, in the browser")
     command.set_defaults(command=login)
 
     command = commands.add_parser("start", help="create a run from a card and a spec")

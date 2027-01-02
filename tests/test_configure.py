@@ -13,6 +13,7 @@ import pytest
 
 from adapters import claude_hooks, configure, manifests
 from adapters.claude_hooks import HooksError
+from workflows.engine import config
 
 ROOT = Path(__file__).parent.parent
 UP, DOWN, ENTER = b"\x1b[A", b"\x1b[B", b"\r"
@@ -69,6 +70,7 @@ def test_the_choices_change_and_the_rest_stays(path, answer, capsys):
     answer(*keys, names="not.a.name|abc-123 claude_ai_Linear")
     configure.run()
     assert choice(path).groups == {"read": "allow", "write": "ask", "delete": "ask"}
+    assert config.choices(config.load())["linear"] == choice(path)
     assert choice(path).connections == ("abc-123", "claude_ai_Linear")
     saved = json.loads(path.read_text())
     assert saved["theme"] == "dark"
@@ -101,6 +103,7 @@ def test_leaving_saves_nothing(path, answer, capsys, keys):
     configure.run()
     assert "Nothing was saved" in capsys.readouterr().out
     assert not path.exists()
+    assert not config.user_file().exists()
 
 
 def test_a_change_in_the_middle_is_not_lost(path, answer, monkeypatch):
@@ -202,6 +205,8 @@ def test_in_a_real_terminal(tmp_path):
         program.kill()
         program.wait()
         os.close(ours)
+    saved = json.loads((tmp_path / ".config" / "nagare" / "settings.json").read_text())
+    assert saved["access"]["linear"]["read"] == "ask"
     found = choice(tmp_path / ".claude" / "settings.json")
     assert found.groups == {"read": "ask", "write": "allow", "delete": "deny"}
     assert found.connections == ("linear",)

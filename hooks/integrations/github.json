@@ -71,11 +71,5 @@
       "delete_repository",
       "merge_pull_request"
     ]
-  },
-  "defaults": {
-    "enabled": true,
-    "read": "allow",
-    "write": "allow",
-    "delete": "deny"
   }
 }

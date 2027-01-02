@@ -14,6 +14,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from workflows.engine.mcp import config_folder as nagare_folder
+
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = "nagare"
 """The folder, inside the one of Claude Code, with the command and the workflows."""
@@ -31,9 +33,11 @@ ASK_RULES = [
     ),
     "Edit(~/.claude/settings*.json)",
     "Edit(**/.claude/settings*.json)",
+    "Edit(~/.config/nagare/settings*.json)",
+    "Edit(**/.config/nagare/settings*.json)",
 ]
 """Only the user decides, so Claude Code asks for a click before it records an answer, does an
-action that the user wants to approve, or edits the settings where the rules are."""
+action that the user wants to approve, or edits the settings, of Claude Code or of Nagare."""
 
 
 class InstallError(Exception):
@@ -100,6 +104,8 @@ def install(source: Path, folder: Path, command: str, program: bool = True) -> R
     rules = list(ASK_RULES)
     if program and folder != Path.home() / ".claude":
         rules.append(f"Edit(/{folder}/settings*.json)")
+    if program and nagare_folder() != Path.home() / ".config" / "nagare":
+        rules.append(f"Edit(/{nagare_folder()}/settings*.json)")
     if settings.add_rules(rules):
         keep("settings.json")
         settings.save()
@@ -134,6 +140,7 @@ def _program(source: Path) -> dict[str, bytes]:
     for name in ("adapters", "workflows"):
         paths += sorted((source / name).rglob("*.py"))
     paths += sorted((source / "agents").glob("*.json"))
+    paths.append(source / "config" / "settings.json")
     paths += sorted((source / "hooks" / "integrations").glob("*.json"))
     return {f"{PROGRAM}/{path.relative_to(source).as_posix()}": path.read_bytes() for path in paths}
 

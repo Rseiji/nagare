@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from workflows.add_feature.existing_python import ExistingPython, needs_approval
-from workflows.engine import git
+from workflows.engine import board_factory, git
+from workflows.engine.board import Board, Stage
 from workflows.engine.flow import (
     Ask,
     Context,
@@ -24,10 +25,8 @@ from workflows.engine.flow import (
 )
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
 from workflows.engine.github import GitHub
-from workflows.engine.linear import NEEDS as LINEAR_NEEDS
-from workflows.engine.linear import Linear, connect
 from workflows.new_feature import spec
-from workflows.new_feature.workflow import WAITING, WORKING, NewFeature, skill
+from workflows.new_feature.workflow import NewFeature, skill
 
 MAX_DIFF = 6000
 """How much of a change the question shows. The pull request has all of it."""
@@ -65,7 +64,11 @@ def check(text: str, repository: str | None) -> None:
 
 class AddFeature(NewFeature):
     def workflow(self) -> Workflow:
-        return Workflow("add-feature", self._steps, check, (*LINEAR_NEEDS, *GITHUB_NEEDS))
+        return Workflow("add-feature", self._steps, check, self._needs)
+
+    def _needs(self) -> tuple[tuple[str, str], ...]:
+        """What it does outside. The names of the board depend on the one that is configured."""
+        return (*board_factory.needs(), *GITHUB_NEEDS)
 
     def _steps(self, results: dict[str, Any]) -> list[Step]:
         return [
@@ -134,7 +137,7 @@ class AddFeature(NewFeature):
         if answer and answer.choice == "stop":
             return Stop(answer.note or "Stopped because an old test or a setting changed.")
         if answer:
-            self._move(context.card, WORKING)
+            self._move(context.card, Stage.WORKING)
         if names:
             change = git.difference(folder, since, names)
             if answer and answer.choice == "refuse":
@@ -145,7 +148,7 @@ class AddFeature(NewFeature):
                     f"{', '.join(names)}. Do the work without changing them.{note}"
                 )
             if not any(_allows(decision, change) for decision in context.decisions):
-                self._move(context.card, WAITING)
+                self._move(context.card, Stage.WAITING)
                 return _ask_about_change(names, change)
         return None
 
@@ -199,9 +202,9 @@ class AddFeature(NewFeature):
         return f"## Old tests and settings that changed, as you approved\n\n{lines}\n\n"
 
 
-def build(linear: Callable[[], Linear], github: GitHub, project: Project) -> Workflow:
-    """Create the workflow. `linear` opens the connection when a step needs it."""
-    return AddFeature(linear, github, project).workflow()
+def build(board: Callable[[], Board], github: GitHub, project: Project) -> Workflow:
+    """Create the workflow. `board` opens the connection when a step needs it."""
+    return AddFeature(board, github, project).workflow()
 
 
 def _allows(decision: dict[str, Any], change: str) -> bool:
@@ -248,4 +251,4 @@ def _describe_check(facts: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-WORKFLOW = build(connect, GitHub(), ExistingPython())
+WORKFLOW = build(board_factory.connect, GitHub(), ExistingPython())

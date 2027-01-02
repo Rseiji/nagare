@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from benchmarks.fakes import FakeGitHub, FakeLinear
+from benchmarks.fakes import FakeBoard, FakeGitHub
 from tests.test_new_feature import (
     PROPOSAL,
     SPEC,
@@ -60,7 +60,7 @@ class FakeExisting:
 
 class ExistingSession(Session):
     def __init__(self, folder, *replies, project=None):
-        self.linear = FakeLinear()
+        self.board = FakeBoard()
         self.github = FakeGitHub(folder)
         self.github.create_repository("contador", "someone")
         copy = folder / "seed"
@@ -79,7 +79,7 @@ class ExistingSession(Session):
         ):
             subprocess.run(["git", "-C", copy, *arguments], check=True, capture_output=True)
         self.project = project or FakeExisting()
-        self.workflow = add_feature.build(lambda: self.linear, self.github, self.project)
+        self.workflow = add_feature.build(lambda: self.board, self.github, self.project)
         self.requests = []
         self.replies = [AgentReply("done", "ok", PROPOSAL), SPLIT, *replies]
         self.last_step = None
@@ -124,7 +124,7 @@ def test_the_user_sees_how_the_project_is_checked_before_anything_changes(start)
         "tests/test_net.py::test_it",
     ):
         assert expected in text
-    assert (session.linear.states, session.requests, session.github.pulls) == ([], [], [])
+    assert (session.board.states, session.requests, session.github.pulls) == ([], [], [])
 
 
 def test_there_is_no_base_and_the_agents_see_the_project(start):
@@ -154,7 +154,7 @@ def test_the_whole_feature(start):
     session.github.merge()
     data = session.answer("merged")
     assert data["status"] == "done"
-    assert session.linear.saved.state == "Done"
+    assert session.board.saved.state == "finished"
     assert "https://github.com/me/contador" in data["history"][-1]["summary"]
     assert {*OLD, "one.py", "two.py"} < set(session.github.files())
 
@@ -170,7 +170,7 @@ def test_an_old_test_only_changes_after_the_user_accepts(start):
     assert "tests/test_app.py" in data["question"]["text"]
     assert "+    assert 1" in data["question"]["text"]
     assert session.project.extras == []
-    assert session.linear.saved.state == "In Review"
+    assert session.board.saved.state == "waiting"
 
     data = session.answer("allow")
     assert data["step"] == "part-1-merge"
@@ -277,4 +277,4 @@ def test_no_step_creates_anything_twice_after_a_crash(start):
         advance(load_run(session.id), session.workflow, FakeAgent(session._reply))
         assert load_run(session.id).data["status"] != "error", load_run(session.id).data["message"]
     assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 2
-    assert len(session.linear.cards) == 3
+    assert len(session.board.cards) == 3

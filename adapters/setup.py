@@ -10,14 +10,14 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from adapters import claude_code, claude_hooks
+from adapters import claude_code, claude_hooks, manifests
 from adapters.claude_code import InstallError, Report
-from workflows.engine import state
+from workflows.engine import config, gate, state
 
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/Rseiji/nagare"
 BRANCH = "main"
-PARTS = ("adapters", "agents", "hooks", "rules", "scripts", "skills", "workflows")
+PARTS = ("adapters", "agents", "config", "hooks", "rules", "scripts", "skills", "workflows")
 LAUNCHER_MARK = "# Created by Nagare. An update writes this file again."
 
 
@@ -34,6 +34,10 @@ def install(windows: bool = False) -> None:
     launcher = _launcher()
     folder = _folder()
     first = not claude_code.command_file(folder).exists()
+    mine = config.read(config.user_file()) if config.user_file().exists() else None
+    settings, notes = config.update(
+        _old_defaults(folder), config.read(ROOT / "config" / "settings.json"), mine
+    )
 
     command = shlex.quote(str(launcher))
     _show(folder, claude_code.install(ROOT, folder, command))
@@ -50,16 +54,35 @@ def install(windows: bool = False) -> None:
     details = {**version(ROOT), "windows": windows}
     claude_code.write(_details_file(), (json.dumps(details, indent=2) + "\n").encode())
 
+    if settings != mine:
+        backup = config.save(settings)
+        print(f"{config.user_file()}: {'updated' if backup else 'created, with the defaults'}")
+        if backup:
+            print(f"  What was there before is in {backup}")
+    for note in notes:
+        print(f"  {note}")
+
     print(f"Installed: {describe(details)}")
     if str(launcher.parent) not in os.environ.get("PATH", "").split(os.pathsep):
         print(f"{launcher.parent} is not in your PATH. Until you add it, use {launcher}")
     if first:
         print("\nTo choose what is allowed in each service, run `nagare configure` in a terminal.")
-        print("To connect it to Linear, run `nagare login` once.")
+        print("To connect it to the board, run `nagare login` once.")
         print("Then open a new chat, in any folder, and ask to build a feature with Nagare.")
-    elif not claude_hooks.read(claude_hooks.load(folder / "settings.json")):
-        print("\nThere are no access rules, so no workflow starts until you choose them.")
+    elif waiting := _without_rules(folder):
+        print(f"\nThe access rules of {', '.join(waiting)} are not in use, so no workflow starts.")
         print("Run `nagare configure` in a terminal.")
+
+
+def _old_defaults(folder: Path) -> dict[str, Any]:
+    """The ones of the version that is installed. They tell what the user changed."""
+    path = folder / claude_code.PROGRAM / "config" / "settings.json"
+    return config.read(path) if path.exists() else {}
+
+
+def _without_rules(folder: Path) -> list[str]:
+    hooks = claude_hooks.load(folder / "settings.json")
+    return [item.title for item in manifests.load() if not gate.follows(hooks, item.name)]
 
 
 def update(source: Path | None = None) -> None:

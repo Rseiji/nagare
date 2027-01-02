@@ -2,6 +2,7 @@
 
 import pytest
 
+from workflows.engine.board import Stage
 from workflows.engine.linear import Linear, LinearError
 
 STATES = [{"id": "s1", "name": "Todo"}, {"id": "s2", "name": "In Review"}]
@@ -99,14 +100,15 @@ def actions():
 
 @pytest.fixture
 def linear(actions):
-    return Linear(actions)
+    return Linear(actions, {Stage.WAITING: "In Review"})
 
 
 def test_a_card_can_be_read_described_and_moved(linear):
     found = linear.card("RSE-1")
-    assert (found.state, found.description, found.project_id) == ("Todo", "", None)
+    assert (found.state, found.description, found.details["project"]) == ("Todo", "", None)
     assert linear.describe(found, "the spec").description == "the spec"
     assert linear.move(found, "In Review").state == "In Review"
+    assert linear.move(found, Stage.WAITING).state == "In Review"
 
 
 def test_an_edit_keeps_what_was_not_given(linear):
@@ -177,6 +179,6 @@ def test_a_card_is_created_once_in_its_project(actions, linear):
     assert linear.create("Nagare", "Title", "Text") == first
     [created] = actions.created
     assert (created["project"], created["team"]) == ({"id": "Nagare"}, {"id": "team-id"})
-    assert [item["identifier"] for item in linear.search("title")] == ["RSE-1", "RSE-2"]
+    assert [item.code for item in linear.search("title")] == ["RSE-1", "RSE-2"]
     with pytest.raises(LinearError, match="Nagare Benchmarks"):
         linear.create("Naga", "Title", "Text")

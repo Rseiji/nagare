@@ -48,14 +48,14 @@ You can type them in any terminal. In practice, the chat runs most of them for y
 | :- | :- | :- |
 | `nagare update` | Downloads what was merged into `main`, shows the new commits and installs them | After each merge. `--from <folder>` uses a local copy instead |
 | `nagare configure` | Asks what is allowed in each service: reading, writing and deleting. It can also leave the chat only with the `nagare` command. Shows the choice of now, and keeps a backup | Once, and when you want to change it. Only you can answer, in a terminal |
-| `nagare login` | Opens the browser to connect Nagare to Linear | Once, and again if the access is lost |
+| `nagare login` | Opens the browser to connect Nagare to the board, which is Linear today | Once, and again if the access is lost |
 | `python3 scripts/nagare.py install` | Installs this copy of the repository | Only the first time |
 
 **Follow a feature**
 
 | Command | What it does | When to use it |
 | :- | :- | :- |
-| `nagare start` | Creates a run from a Linear card and a file with the spec | To begin. Nothing is built yet |
+| `nagare start` | Creates a run from a card and a file with the spec | To begin. Nothing is built yet |
 | `nagare run` | Runs the steps until it ends or needs you | To move forward |
 | `nagare next` | Runs one step and stops | To follow closely. This is what the chat does |
 | `nagare answer` | Records your decision, such as approving the spec or choosing the design | When the run stops with a question. Claude Code asks for your click |
@@ -108,13 +108,22 @@ nagare run
 
 They work in the current folder, or in the one you give with `--folder`.
 
-Before each action in Linear or GitHub, here and in the workflows, Nagare checks the rules you chose in `nagare configure`. They are hooks in the `settings.json` of Claude Code, which applies them to the chat too. If an action is blocked or has no rule, Nagare refuses it. If your choice was to be asked, a workflow stops with a question, and a `board` or `code` command needs `--approved`, which asks for your click in the chat.
+Before each action in Linear or GitHub, here and in the workflows, Nagare checks the rules you chose in `nagare configure`. They are in the settings of Nagare, and also as hooks in the `settings.json` of Claude Code, which applies them to the chat. If an action is blocked or has no rule, Nagare refuses it. If your choice was to be asked, a workflow stops with a question, and a `board` or `code` command needs `--approved`, which asks for your click in the chat.
 
 `nagare configure` also asks how the chat can use each service. If you choose only `nagare`, Claude's own connection to it is blocked, and so are `gh` and `curl` to it, in all your projects. It starts as no, because `nagare` does not have a command for everything yet. This is not a full barrier: a command written in another way can get through.
 
 **Choose who does each task**
 
 `nagare agents` shows which model does each kind of task. To change one, write it in `~/.config/nagare/agents.json`, which no update touches. See [the table of agents](agents/README.md).
+
+**Change the settings**
+
+Your settings are in one file, `~/.config/nagare/settings.json`. The installation creates it with [every default](config/settings.json):
+
+- **`board`:** which service has your cards, and the names of its states. Linear is the only one that exists today.
+- **`access`:** what is allowed in each service. Use `nagare configure` to change it, because it also writes the hooks of Claude Code. If the two are different, Nagare refuses every action.
+
+An update adds what is new and keeps what you changed. A value that you never changed follows the new default, except in `access`, which only you change. The update says what it did, and keeps a backup. The table of agents still has its own file.
 
 **Draw something**
 
@@ -141,7 +150,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 
 The access rules come from these files:
 
-- [`hooks/integrations/linear.json`](hooks/integrations/linear.json): the actions of Linear, and what Nagare suggests for them.
+- [`hooks/integrations/linear.json`](hooks/integrations/linear.json): the actions of Linear. What Nagare suggests for them is in [`config/settings.json`](config/settings.json).
 - [`hooks/integrations/github.json`](hooks/integrations/github.json): the same for GitHub. Merging is blocked, like deleting.
 - [`hooks/template.json`](hooks/template.json): the starting point for a new integration.
 - [`config/claude-code.settings.example.json`](config/claude-code.settings.example.json): the hooks they become in Claude Code. Use `nagare configure` instead of copying it.
@@ -158,11 +167,11 @@ There are three workflows, each with its own page and a drawing of the flow:
 
 After the installation, open Claude Code in any folder and ask to build a feature with Nagare. This is what happens in `new-feature`:
 
-1. **Ask:** describe the feature in the chat, starting from a Linear card. The agent interviews you and writes a spec with acceptance criteria in the card.
+1. **Ask:** describe the feature in the chat, starting from a card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.
 3. **Choose the design:** an agent proposes two options and recommends one. You pick.
 4. **Review the base:** the script creates a private repository, and an agent sets up the minimal project with lint and tests. It arrives as its own pull request.
-5. **See the parts:** an agent splits the feature into small parts. Each one becomes a Linear subtask with its own model.
+5. **See the parts:** an agent splits the feature into small parts. Each one becomes a subtask in the board with its own model.
 6. **Review each part:** one agent writes the acceptance tests and another implements the part without seeing them. The script checks it and opens a pull request. You merge it and say so in the chat, and only then does the next part start.
 7. **Finish:** after the last merge, the script checks every acceptance criterion again, moves the card to Done and shows the time, the failed checks and the estimated spending.
 

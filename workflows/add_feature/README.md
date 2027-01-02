@@ -1,6 +1,6 @@
 # The add-feature workflow
 
-It adds one feature to a Python project that already exists on GitHub, from a Linear card to the last merge. Nagare does not need to have created the project.
+It adds one feature to a Python project that already exists on GitHub, from a card of the board to the last merge. Nagare does not need to have created the project.
 
 It uses most steps of [`new-feature`](../new_feature/README.md). What changes is the beginning, and the care with what already works.
 
@@ -9,7 +9,7 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
 🙋 is where it stops and waits for you. ★ is what `new-feature` does not have.
 
 ```
- Linear card
+ Card
       ↓
  Study the project ★
    copies it to this machine, installs it
@@ -20,7 +20,7 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
  Two designs, made by an agent
  that read the code ★ ────────── 🙋 you choose one
       ↓
- Split into parts (each one is a subtask in Linear)
+ Split into parts (each one is a subtask in the board)
       ↓
  ┌─ For each part, one at a time ──────────────────┐
  │  an agent writes the tests                      │

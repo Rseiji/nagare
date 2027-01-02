@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "board": {
+    "service": "linear",
+    "states": {
+      "working": "In Progress",
+      "waiting": "In Review",
+      "finished": "Done"
+    }
+  },
+  "access": {
+    "github": {
+      "enabled": true,
+      "read": "allow",
+      "write": "allow",
+      "delete": "deny",
+      "connections": [],
+      "onlyNagare": false
+    },
+    "linear": {
+      "enabled": true,
+      "read": "allow",
+      "write": "allow",
+      "delete": "deny",
+      "connections": [],
+      "onlyNagare": false
+    }
+  }
+}

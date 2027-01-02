@@ -11,7 +11,7 @@ import pytest
 
 from adapters import claude_code, setup
 from adapters.claude_code import ASK_RULES, InstallError, install
-from workflows.engine import state
+from workflows.engine import config, state
 
 ROOT = Path(__file__).parent.parent
 
@@ -20,7 +20,16 @@ ROOT = Path(__file__).parent.parent
 def source(tmp_path):
     """A copy of the repository, so a test can change or delete it."""
     copy = tmp_path / "source"
-    for name in ("adapters", "agents", "hooks", "rules", "scripts", "skills", "workflows"):
+    for name in (
+        "adapters",
+        "agents",
+        "config",
+        "hooks",
+        "rules",
+        "scripts",
+        "skills",
+        "workflows",
+    ):
         shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("__pycache__"))
     return copy
 
@@ -64,7 +73,7 @@ def test_it_works_without_the_repository(source, folder):
         done = run(nagare, *arguments, home=home)
         assert done.returncode == 0, done.stderr
     assert "rse-1-1: done" in done.stdout
-    (home / ".config" / "nagare").mkdir(parents=True)
+    assert json.loads((home / ".config" / "nagare" / "settings.json").read_text())["board"]
     mine = home / ".config" / "nagare" / "agents.json"
     mine.write_text('{"schemaVersion": 1, "tasks": {"fix": "light"}}')
     shown = run(nagare, "agents", home=home).stdout
@@ -106,7 +115,12 @@ def test_what_the_user_has_stays(source, folder):
     report = install(source, folder, "x")
     # This folder is not the usual one, so its settings are also protected by their path.
     own = f"Edit(/{folder}/settings*.json)"
-    settings["permissions"]["ask"] = ["A", *ASK_RULES, own]
+    settings["permissions"]["ask"] = [
+        "A",
+        *ASK_RULES,
+        own,
+        f"Edit(/{config.user_file().parent}/settings*.json)",
+    ]
     assert json.loads((folder / "settings.json").read_text()) == settings
     assert (folder / "settings.json").stat().st_mode & 0o777 == 0o600
     assert json.loads((report.backup / "settings.json").read_text())["permissions"]["ask"] == ["A"]
@@ -241,6 +255,34 @@ def test_an_update_brings_what_was_committed(repository, folder, capfd):
     assert "not committed" not in (folder / "nagare/workflows/example.py").read_text()
     setup.update()
     assert "already up to date" in capfd.readouterr().out
+
+
+def test_an_update_keeps_the_settings_of_the_user(repository, capfd):
+    setup.install()
+    shown = capfd.readouterr().out
+    assert "created, with the defaults" in shown
+    data = config.load()
+    assert data["board"]["service"] == "linear"
+    data["board"]["states"]["waiting"] = "Mine"
+    data["access"]["linear"]["write"] = "ask"
+    config.save(data)
+    defaults = repository / "config" / "settings.json"
+    text = defaults.read_text().replace("In Review", "Review").replace("In Progress", "Doing")
+    defaults.write_text(text)
+    commit(repository, "other defaults")
+    setup.update()
+    shown = capfd.readouterr().out
+    assert 'board.states.working follows the new default: "Doing"' in shown
+    assert 'board.states.waiting stays "Mine"' in shown
+    assert "GitHub, Linear are not in use" in shown
+    found = json.loads(config.user_file().read_text())
+    assert found["board"]["states"] == {"working": "Doing", "waiting": "Mine", "finished": "Done"}
+    assert found["access"]["linear"]["write"] == "ask"
+    config.user_file().write_text("{")
+    before = config.user_file().read_bytes()
+    with pytest.raises(config.SettingsError, match="cannot be read"):
+        setup.install()
+    assert config.user_file().read_bytes() == before
 
 
 def test_an_update_can_use_a_folder(repository, folder, capfd):

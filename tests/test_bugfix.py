@@ -53,7 +53,7 @@ class FakeBuggy(FakeExisting):
 class BugSession(ExistingSession):
     def __init__(self, folder, *replies, project=None):
         super().__init__(folder, project=project or FakeBuggy())
-        self.workflow = bugfix.build(lambda: self.linear, self.github, self.project)
+        self.workflow = bugfix.build(lambda: self.board, self.github, self.project)
         self.replies = list(replies)
         stopped = load_run(self.id)
         stopped.data["status"] = "stopped"
@@ -99,7 +99,7 @@ def test_the_user_confirms_the_bug_before_the_fix(start):
         assert expected in text
     assert "# fmt: off" not in text
     assert len(session.requests) == 1
-    assert session.linear.saved.state == "In Review"
+    assert session.board.saved.state == "waiting"
 
     data = session.answer("yes")
     assert (data["status"], data["step"]) == ("waiting", "merge")
@@ -114,7 +114,7 @@ def test_the_user_confirms_the_bug_before_the_fix(start):
     session.github.merge()
     data = session.answer("merged")
     assert data["status"] == "done"
-    assert session.linear.saved.state == "Done"
+    assert session.board.saved.state == "finished"
     assert "Cause: The loop ended too early." in data["history"][-1]["summary"]
 
 
@@ -163,7 +163,7 @@ def test_the_user_gives_details_at_most_twice(start):
     data = session.answer("retry", "com desconto")
     assert data["status"] == "stopped"
     assert "could not be reproduced" in data["message"]
-    ((code, body),) = session.linear.comments.values()
+    ((code, body),) = session.board.comments.values()
     assert (code, body.count("It always shows 3 here.")) == ("RSE-1", 3)
     assert session.github.pulls == []
 

@@ -45,9 +45,11 @@ nagare/
 │   ├── runner.py             builds the projects, with an autopilot, and writes the report
 │   ├── exam.py               applies an exam that no agent saw
 │   ├── program.py            what every exam uses to run the program
-│   ├── fakes.py              fake GitHub and Linear, also for the tests
+│   ├── fakes.py              fake GitHub and board, also for the tests
 │   └── <project>/            its spec, its exam and a right solution
-├── config/                   example of the hooks generated for each agent tool
+├── config/
+│   ├── settings.json         every setting, with its default. The installation creates the file of the user from it
+│   └── claude-code.settings.example.json  example of the hooks made from it
 ├── docs/
 │   └── research/             software factory research
 ├── hooks/
@@ -59,7 +61,7 @@ nagare/
 ├── skills/                   how the chat and the agents do each step. A tool that only one skill uses is in its folder
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
-    ├── engine/               steps, limits, saved state, agent, the check of the access rules, sandbox, git, GitHub, MCP and Linear
+    ├── engine/               steps, limits, saved state, agent, the settings, the check of the access rules, sandbox, git, GitHub, MCP, the board and Linear
     ├── example.py            small flow with a fake agent
     ├── add_feature/          a feature in a Python project that already exists
     │   ├── README.md         how it works, with a drawing of the flow
@@ -99,15 +101,16 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - `detect.server` is the address of the service. It finds the connections of the chat, whatever their names are.
 - `terminal` has what reaches the service without Nagare: `programs`, such as `gh`, and the `addresses` that `curl` and `wget` may not use. It is only used when the user leaves the chat only with `nagare`.
 - An action that is not a deletion but must be blocked, such as a merge, goes in `delete` too.
-- `defaults.enabled` turns the integration on or off. When it is off, every action of the service is blocked.
-- `defaults.read`, `write` and `delete` accept `allow`, `ask` or `deny`.
-- Manifests hold defaults only. The user's choices go to the hooks on their machine, never back to this repository.
-- When you change `linear.json`, update `config/claude-code.settings.example.json` to match.
+- The defaults of each service are in `access`, in `config/settings.json`. A new service needs its lines there. `enabled` turns it on or off, and when it is off every action is blocked. `read`, `write` and `delete` accept `allow`, `ask` or `deny`.
+- The choices of the user stay on their machine, and never come back to this repository.
+- When you change `linear.json` or its defaults, update `config/claude-code.settings.example.json` to match.
 
 ## Design decisions to respect
 
 - Code controls the order, the limits and the checks. Agents never decide which step comes next.
-- The access rules are only in the hooks file of the tool, which is `settings.json` in Claude Code. There is no other permissions file. Claude Code applies them to the chat, and `nagare` runs the same hooks before its own actions.
+- The user has one file of settings, `~/.config/nagare/settings.json`, and it has every field. `config/settings.json` has the defaults and says which fields exist. Put a new setting there, and not in a constant or in another file. The table of agents and the limits still have to move to it.
+- An update brings new fields and new defaults to the file of the user, and keeps what they changed. It never changes an access rule.
+- The access rules are in the settings, and `nagare configure` makes the hooks of Claude Code from them, in its `settings.json`. Claude Code applies the hooks to the chat, and `nagare` runs the same ones before its own actions. If the two files are not the same, `nagare` refuses the action.
 - Agents opened by the script read, edit, test and lint only inside an isolated copy of the project. Commits, GitHub, pull requests and Linear belong to the script.
 - Every integration with an outside service, such as Linear, Jira or GitHub, goes through the `nagare` command, which checks the hooks before each action. This is the same for the chat and for the workflows. Do not write new code that calls a service without this check. The agents that write code still have no access to any service. The check is in `workflows/engine/gate.py`. Linear, GitHub, `git fetch` and `git push` are behind it. GitHub still uses `gh` inside, but its actions have the names of GitHub's MCP server.
 - Without a rule, or if its hook fails, `nagare` refuses the action. An approval of the user never goes over a block.
@@ -115,12 +118,13 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The git hooks of a project only run in `nagare code push`, which works in a folder of the user. In the copies that agents use, they never run.
 - `nagare configure` only works in a terminal, so an agent cannot answer it. Do not add an option that skips the questions.
 - When `linear.py`, `github.py` or `git.py` uses a new action, add it to `NEEDS` and to the manifest.
-- An agent never changes the user's access settings, which are the hooks and permissions of Claude Code, unless the user explicitly allows that change. `rules/nagare-access.md` says the same to Claude in any project.
+- An agent never changes the user's access settings, which are the hooks and permissions of Claude Code and the settings of Nagare, unless the user explicitly allows that change. `rules/nagare-access.md` says the same to Claude in any project.
 - A failed check gets at most two corrections, and the second uses a more capable model. After that, the flow stops and calls the user.
 - Code written by an agent only runs in the sandbox, also when the script checks it. The script installs the libraries, and only the ones in the approved design.
 - The script decides by what it checks itself. The agent's summary is only shown to the user.
 - The engine gives an agent the least it needs: a copy of the project, the file tools, one check command, no network and no connections. Nothing in `.git` or `.claude` may change, because it could run outside the sandbox later.
 - The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
+- A workflow never names the service of the cards. It uses the `Board` of `workflows/engine/board.py`, and `board_factory.py` gives the one in `board.service` of the settings, which starts as Linear. A new board is one module that follows `Board`, one line in the factory, one manifest and its access in the settings. A workflow moves a card to a `Stage`, and `board.states` has the name that the board gives to it.
 - The script uses Linear through its official MCP server. The access the user gave in the browser stays in `~/.config/nagare/linear.json`, readable only by the user. Never print it, log it or pass it to an agent.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule that the installation adds to the user's settings asks for a click each time; do not remove it or add a rule that allows the command.
@@ -194,9 +198,12 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Hooks are not a full barrier: a terminal command such as `gh` or `curl` bypasses an integration's hook. Credentials need minimal access too.
 - In the chat, the hooks depend on the name of the connection. `nagare configure` finds the names that `claude mcp list` shows. Another name, such as the code that the desktop app uses, has to be typed, and a name that changes later is not covered, without a warning.
 - The rules were tried once in the real Claude Code, with a fake Linear: allow, ask, block and a hook that fails. They were not tried with the real connection, in the desktop app, or on Windows.
-- The request for a click before an edit of `settings.json` was not tried in the real Claude Code. A terminal command can still change the file.
+- The request for a click before an edit of a `settings.json` was not tried in the real Claude Code. A terminal command can still change the file.
 - Nagare obeys the hooks because its own code runs them. Only the tests in `tests/test_gate.py` stop new code from going around the check, and they look for the usual ways.
 - `nagare` only reads the `settings.json` of its installation. It does not see hooks or blocks in other settings, such as the ones of a project or of a company.
+- A mistake in the file of settings stops every command that needs it, and not only the part that is wrong. The message says which field it is.
+- If the user chooses a value that is equal to the default, an update does not see that it was a choice, and may replace it.
+- The user has to run `nagare configure` after changing an access rule by hand, because the hooks are a copy.
 - After an update, a new action in a manifest stays as "ask" until the user runs `nagare configure` again.
 - After the first update with the access rules, no workflow starts until the user runs `nagare configure`.
 - When the rule is "ask", the step starts again after the yes. An agent that already worked in that step works again.
@@ -209,7 +216,11 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - `nagare code open-pr` does not send the branch, and returns the pull request that the branch already has, without changing it.
 - `nagare code show-pr` shows the checks of GitHub Actions and of apps, and not the older kind, called statuses.
 - `nagare code` takes the repository from the `origin` of the folder, so it does not open a pull request from a fork.
-- `nagare board` uses the names of Linear for the states and the projects.
+- `nagare board` uses the names of the configured board for the states and the projects.
+- Linear is the only board today. The contract was made from it, so a board such as Jira may still need a change there.
+- `board.states` is the same for every project. A team with other names of states stops the run. After a change of `board.service`, the user has to change the names too.
+- A run does not save which board it began with. If the user changes the board in the middle, it looks for the card in the new one.
+- GitHub is not behind a contract like the board. The workflows still name it.
 - GitHub's MCP server does not let a program register itself, so using it needs an OAuth app or a token of the user. It also has no action that reads one repository. This is why `gh` is still used.
 - `nagare update` downloads Nagare from GitHub without the check, because it is public and has no login.
 - `git` in the terminal of the chat does not go through the check. `gh` and `curl` do not either, unless the chat is closed.

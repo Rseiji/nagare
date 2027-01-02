@@ -70,7 +70,7 @@ def card_text(spec: str, original: str, design: str = "", changes: str = "") -> 
 
 
 def same_text(one: str, other: str) -> bool:
-    """Compare only words, numbers and signs, because Linear may rewrite the Markdown."""
+    """Compare only words, numbers and signs, because the board may rewrite the Markdown."""
 
     def content(text: str) -> list[str]:
         return re.findall(r"[^\W_]+|[<>=%]", text)

@@ -1,5 +1,6 @@
 """The call to Claude Code, with a small program in its place. No tokens are spent."""
 
+import contextlib
 import json
 import os
 import signal
@@ -250,4 +251,6 @@ ClaudeAgent({program(tmp_path, SLOW)!r}).run(request)
     try:
         assert wait_for(lambda: not is_running(agent))
     finally:
-        os.kill(int(child), signal.SIGKILL)
+        # It may have ended by itself.
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(int(child), signal.SIGKILL)

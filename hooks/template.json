@@ -16,11 +16,5 @@
     "read": [],
     "write": [],
     "delete": []
-  },
-  "defaults": {
-    "enabled": false,
-    "read": "allow",
-    "write": "ask",
-    "delete": "deny"
   }
 }

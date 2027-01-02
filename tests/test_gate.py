@@ -11,7 +11,7 @@ import pytest
 
 from adapters import claude_code, manifests
 from adapters.claude_hooks import Choice, HooksError, render
-from workflows.engine import flow, gate, github, linear, state
+from workflows.engine import config, flow, gate, github, linear, state
 from workflows.engine.flow import Done, FlowError, Step, Workflow
 from workflows.engine.gate import AccessError, Gate, NeedsApproval
 
@@ -35,7 +35,7 @@ def service():
 
 @pytest.fixture
 def rules(tmp_path):
-    """Write the choices for Linear, and return the file."""
+    """Write the choices for Linear in the two files, and return the one of Claude Code."""
     path = tmp_path / "claude" / "settings.json"
     path.parent.mkdir()
 
@@ -43,6 +43,7 @@ def rules(tmp_path):
         choice = Choice(enabled, {**ALLOW, **groups})
         choices = {"linear": choice, "github": Choice(True, github_groups or ALLOW)}
         path.write_text(json.dumps(render({}, manifests.load(), choices)))
+        config.save(config.with_choices(config.load(), choices))
         return path
 
     return write
@@ -87,6 +88,26 @@ def test_a_change_is_valid_at_once(service, rules):
     rules(enabled=False)
     with pytest.raises(AccessError, match="off"):
         linear_gate.call("UpdateIssue", {})
+
+
+def test_the_two_files_have_to_say_the_same(service, rules):
+    path = rules()
+    linear_gate = Gate("linear", service, path)
+    data, hooks = config.load(), path.read_text()
+    data["access"]["linear"]["delete"] = "allow"
+    config.save(data)
+    with pytest.raises(AccessError, match="are not the ones in"):
+        linear_gate.call("DeleteIssue", {})
+    rules()
+    path.write_text(hooks.replace('\\"deny\\"', '\\"allow\\"'))
+    assert path.read_text() != hooks
+    with pytest.raises(AccessError, match="are not the ones in"):
+        linear_gate.call("DeleteIssue", {})
+    path.write_text(hooks)
+    config.user_file().unlink()
+    with pytest.raises(AccessError, match="nagare configure"):
+        linear_gate.call("ListIssues", {})
+    assert service.done == []
 
 
 def test_every_action_of_the_script_is_known(rules):

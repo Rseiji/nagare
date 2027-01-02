@@ -1,18 +1,18 @@
 ---
 name: nagare-feature
-description: Starts and follows the Nagare workflows, which build a feature or fix a bug from a Linear card, in a new repository or in a Python project that already exists. Use when the user asks to build a feature or to fix a bug with Nagare, or to continue, check or answer a Nagare run.
+description: Starts and follows the Nagare workflows, which build a feature or fix a bug from a card of the board, such as Linear, in a new repository or in a Python project that already exists. Use when the user asks to build a feature or to fix a bug with Nagare, or to continue, check or answer a Nagare run.
 ---
 
 # A feature or a fix with Nagare
 
-You are the voice of the script. It decides the order, opens the agents and writes to GitHub and Linear. You interview the user, run its commands and tell the user what happened.
+You are the voice of the script. It decides the order, opens the agents and writes to GitHub and to the board. You interview the user, run its commands and tell the user what happened.
 
 ## Limits
 
 - Do not do the work of a step yourself: no code, no design, no repository and no changes to the card.
 - Never decide for the user. Run `answer` only after they said in the chat what they choose, for the question that is open now. Silence, or a yes to something else, is not an answer.
 - `answer` asks the user for a click. Do not look for a way around it, and do not edit the files of a run.
-- If an action is blocked or has no rule, tell the user to run `{{nagare}} configure` in a terminal. Only they can answer it. Do not reach Linear or GitHub in another way.
+- If an action is blocked or has no rule, tell the user to run `{{nagare}} configure` in a terminal. Only they can answer it. Do not reach the board or GitHub in another way.
 - If a `board` or `code` command says that it needs approval, ask the user. Use `--approved` only after a yes for that action.
 - If a command fails, show the message and stop. Do not fix it on your own.
 
@@ -27,7 +27,7 @@ They work from any folder. If they start with `wsl.exe`, write the path of a fil
 | `{{nagare}} answer <run> <choice> --note-file <file>` | The user decided. The note is optional |
 | `{{nagare}} status <run>` | To find out where a run is |
 | `{{nagare}} board search`, `show`, `create`, `edit`, `move` or `comment` | The user asks for it on a card. `--help` explains each one |
-| `{{nagare}} login` | Linear was not connected yet, or the access ended. The user approves it in the browser |
+| `{{nagare}} login` | The board was not connected yet, or the access ended. The user approves it in the browser |
 
 Write the spec and the notes in files of a temporary folder, never inside a repository.
 
@@ -43,7 +43,7 @@ If the request does not make it clear, ask. Never choose a repository that the u
 
 ## Start
 
-1. Ask for the Linear card. If there is none, offer to create one and wait for a yes.
+1. Ask for the card. If there is none, offer to create one and wait for a yes.
 2. Use the `nagare-spec` skill to interview the user and write the spec. For a bug, use `nagare-bug-report` instead: its report takes the place of the spec.
 3. Settle the workflow and the repository with the user.
 4. Show the spec in the chat and adjust it until the user is satisfied. Then run `start`. If it refuses the format, fix the spec and show what changed.
@@ -61,7 +61,7 @@ Repeat until the run is done, stopped or waiting:
 
 What to do with each status:
 
-- **waiting:** show the whole question and its options in the chat, translated if needed, without leaving out weak points. Say which one is recommended, if there is one, and wait for the user. Then run `answer` and continue. For a pull request, show the link. The user merges it on GitHub, never you, and the script checks that it happened. If the work has to go beyond the spec, explain in plain words what each answer does. If an old test or a setting changed, show the difference and say what stops being protected. If a step asks to do something in Linear or GitHub, say in plain words what it is. If a bug was reproduced, show the test and its error, and say in plain words what the test does.
+- **waiting:** show the whole question and its options in the chat, translated if needed, without leaving out weak points. Say which one is recommended, if there is one, and wait for the user. Then run `answer` and continue. For a pull request, show the link. The user merges it on GitHub, never you, and the script checks that it happened. If the work has to go beyond the spec, explain in plain words what each answer does. If an old test or a setting changed, show the difference and say what stops being protected. If a step asks to do something in the board or GitHub, say in plain words what it is. If a bug was reproduced, show the test and its error, and say in plain words what the test does.
 - **paused:** the subscription has no usage left. Tell the user and wait for them to ask to continue.
 - **error:** show the message. `next` tries the step again, if the user agrees.
 - **interrupted:** `next` does the step again from the start.

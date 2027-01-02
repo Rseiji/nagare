@@ -67,11 +67,5 @@
       "MergePullRequest",
       "EnablePullRequestAutoMerge"
     ]
-  },
-  "defaults": {
-    "enabled": true,
-    "read": "allow",
-    "write": "allow",
-    "delete": "deny"
   }
 }

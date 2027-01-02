@@ -26,8 +26,6 @@ class Manifest:
     required: tuple[str, ...]
     """Actions that only this service has. They help to find its connection."""
     actions: dict[str, tuple[str, ...]]
-    defaults: dict[str, str]
-    enabled: bool
     programs: tuple[str, ...]
     """Commands of the terminal that reach the service without Nagare, such as gh."""
     addresses: tuple[str, ...]
@@ -71,12 +69,6 @@ def _manifest(data: dict[str, Any]) -> Manifest:
     unknown = set(data["detect"]["requiredTools"]) - set(every)
     if unknown:
         raise ValueError(f"{', '.join(sorted(unknown))} is not in actions")
-    defaults = {group: data["defaults"][group] for group in GROUPS}
-    for group, decision in defaults.items():
-        if decision not in DECISIONS:
-            raise ValueError(f"defaults.{group} has to be allow, ask or deny")
-    if not isinstance(data["defaults"]["enabled"], bool):
-        raise ValueError("defaults.enabled has to be true or false")
     programs, addresses = (tuple(data["terminal"][key]) for key in ("programs", "addresses"))
     if not all(NAME.fullmatch(program) for program in programs):
         raise ValueError("terminal.programs can only have names of commands")
@@ -88,8 +80,6 @@ def _manifest(data: dict[str, Any]) -> Manifest:
         data["detect"]["server"],
         tuple(data["detect"]["requiredTools"]),
         actions,
-        defaults,
-        data["defaults"]["enabled"],
         programs,
         addresses,
     )

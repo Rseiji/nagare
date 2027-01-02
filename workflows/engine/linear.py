@@ -6,11 +6,10 @@ There is no way here to delete anything.
 """
 
 import hashlib
-from collections.abc import Iterator
-from dataclasses import dataclass
-from functools import cache
+from collections.abc import Iterator, Mapping
 from typing import Any
 
+from workflows.engine.board import Card, Found, Provider, Stage
 from workflows.engine.gate import Actions, Gate
 from workflows.engine.mcp import Access, Mcp, McpError
 
@@ -21,7 +20,6 @@ NEEDS = tuple(
     ("linear", action)
     for action in ("RetrieveEntities", "ListIssues", "CreateIssue", "UpdateIssue", "PostComment")
 )
-"""Every action that a workflow uses. It does not start if one is blocked."""
 
 CARD_FIELDS = {
     "identifier": True,
@@ -39,31 +37,18 @@ class LinearError(McpError):
     """Linear did not have what the script needs."""
 
 
-@dataclass(frozen=True)
-class Card:
-    id: str
-    code: str
-    title: str
-    description: str
-    state: str
-    url: str
-    team_id: str
-    project_id: str | None
-
-
 def access() -> Access:
     return Access("Linear", SERVER)
 
 
-@cache
-def connect() -> "Linear":
-    """One connection for the whole command."""
-    return Linear(Gate("linear", Mcp("Linear", SERVER, access())))
+def connect(states: Mapping[Stage, str]) -> "Linear":
+    return Linear(Gate("linear", Mcp("Linear", SERVER, access())), states)
 
 
 class Linear:
-    def __init__(self, mcp: Actions):
+    def __init__(self, mcp: Actions, states: Mapping[Stage, str]):
         self._mcp = mcp
+        self._states = states
 
     def card(self, code: str) -> Card:
         """Find a card by its code, such as RSE-1, or by its id."""
@@ -77,19 +62,22 @@ class Linear:
         changes = {"title": title, "description": description}
         return self._update(card, {name: new for name, new in changes.items() if new})
 
-    def move(self, card: Card, state: str) -> Card:
+    def move(self, card: Card, state: Stage | str) -> Card:
         """Put the card in a state of its team, such as In Review."""
-        states = self._read("Team", card.team_id, {"issueStates": True})["issueStates"]
+        state = self._states[state] if isinstance(state, Stage) else state
+        states = self._read("Team", card.details["team"], {"issueStates": True})["issueStates"]
         found = [item["id"] for item in states if item["name"] == state]
         if not found:
             names = ", ".join(item["name"] for item in states)
             raise LinearError(f"The team of {card.code} has no state '{state}'. It has: {names}.")
         return self._update(card, {"state": {"id": found[0]}})
 
-    def search(self, text: str) -> list[dict[str, Any]]:
-        """The cards that look most like the text, with identifier, title, status and url."""
+    def search(self, text: str) -> list[Found]:
+        """The cards that look most like the text."""
         found = self._mcp.call("SearchEntities", {"queries": [text], "entityType": "Issue"})
-        return found["results"]
+        return [
+            Found(item["identifier"], item["title"], item["status"]) for item in found["results"]
+        ]
 
     def create(self, project: str, title: str, description: str) -> Card:
         """Create a card in a project. The same card is not created twice."""
@@ -112,9 +100,13 @@ class Linear:
         self, parent: Card, run_id: str, name: str, title: str, description: str
     ) -> Card:
         """Create a card under another. `name` identifies it inside the run."""
-        fields = {"title": title, "team": {"id": parent.team_id}, "parent": {"id": parent.id}}
-        if parent.project_id:
-            fields["project"] = {"id": parent.project_id}
+        fields = {
+            "title": title,
+            "team": {"id": parent.details["team"]},
+            "parent": {"id": parent.id},
+        }
+        if parent.details["project"]:
+            fields["project"] = {"id": parent.details["project"]}
         return self._create(_mark("subtask", parent.id, run_id, name), description, fields)
 
     def _create(self, mark: str, description: str, fields: dict[str, Any]) -> Card:
@@ -181,6 +173,11 @@ def _card(data: dict[str, Any]) -> Card:
         description=data.get("description") or "",
         state=data["status"],
         url=data["url"],
-        team_id=data["team"]["id"],
-        project_id=data["project"]["id"] if data.get("project") else None,
+        details={
+            "team": data["team"]["id"],
+            "project": data["project"]["id"] if data.get("project") else None,
+        },
     )
+
+
+PROVIDER = Provider("linear", "Linear", NEEDS, connect, access)
