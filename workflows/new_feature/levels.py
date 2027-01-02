@@ -23,8 +23,12 @@ MAX_SIMPLE_CRITERIA = 3
 
 
 def modules(part: dict[str, Any]) -> set[str]:
-    """The modules of a part, or of a design, without the tests."""
-    return {name for name in map(clean, part["modules"]) if name and not is_test(name)}
+    """The modules of a part, or of a design, without the tests and the documents."""
+    return {
+        name
+        for name in map(clean, part["modules"])
+        if name and not is_test(name) and not is_document(name)
+    }
 
 
 def clean(name: str) -> str:
@@ -38,6 +42,11 @@ def is_test(name: str) -> bool:
         or path.match("test_*.py")
         or path.match("*_test.py")
     )
+
+
+def is_document(name: str) -> bool:
+    path = PurePosixPath(name)
+    return path.suffix.lower() in (".md", ".rst") or path.parts[:1] == ("docs",)
 
 
 def classify(part: dict[str, Any], risks: list[str]) -> tuple[Level, str]:
