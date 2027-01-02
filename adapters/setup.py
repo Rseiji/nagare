@@ -47,10 +47,10 @@ def install(windows: bool = False) -> None:
     text = f'#!/bin/sh\n{LAUNCHER_MARK}\nexec python3 {script} "$@"\n'
     claude_code.write(launcher, text.encode())
     launcher.chmod(0o755)
-    details = {**_version(ROOT), "windows": windows}
+    details = {**version(ROOT), "windows": windows}
     claude_code.write(_details_file(), (json.dumps(details, indent=2) + "\n").encode())
 
-    print(f"Installed: {_describe(details)}")
+    print(f"Installed: {describe(details)}")
     if str(launcher.parent) not in os.environ.get("PATH", "").split(os.pathsep):
         print(f"{launcher.parent} is not in your PATH. Until you add it, use {launcher}")
     if first:
@@ -137,7 +137,7 @@ def _installed() -> dict[str, Any]:
     return details if isinstance(details, dict) else {}
 
 
-def _version(source: Path) -> dict[str, Any]:
+def version(source: Path) -> dict[str, Any]:
     commit = _git(source, "rev-parse", "HEAD")
     return {
         "commit": commit,
@@ -146,7 +146,7 @@ def _version(source: Path) -> dict[str, Any]:
     }
 
 
-def _describe(details: dict[str, Any]) -> str:
+def describe(details: dict[str, Any]) -> str:
     if not details["commit"]:
         return "a version without a known commit"
     text = f"{details['commit'][:7]} {details['title']}"

@@ -16,7 +16,9 @@ Some tests open the real Claude Code and use the subscription, so they are skipp
 NAGARE_REAL_AGENT=1 uv run pytest tests/test_claude_real.py
 ```
 
-They need Linux or WSL, with `bubblewrap` and `socat` installed. The tests in `tests/test_python_project.py` need `bubblewrap` too. GitHub skips them, so run them here when you change `sandbox.py` or `python_project.py`.
+When you change a skill, a prompt or the workflow, suggest a benchmark to the user, with `python3 scripts/nagare.py benchmark`. It uses the subscription, so do not run it without asking.
+
+The tests with the real Claude Code need Linux or WSL, with `bubblewrap` and `socat` installed. The tests in `tests/test_python_project.py` need `bubblewrap` too. GitHub skips them, so run them here when you change `sandbox.py` or `python_project.py`.
 
 The engine uses only the Python 3.12 standard library. Ruff and pytest are for development.
 
@@ -32,6 +34,13 @@ nagare/
 ├── adapters/
 │   ├── claude_code.py        copies Nagare to the folder of Claude Code
 │   └── setup.py              install and update
+├── benchmarks/
+│   ├── README.md             what it measures, and how to add a project
+│   ├── runner.py             builds the projects, with an autopilot, and writes the report
+│   ├── exam.py               applies an exam that no agent saw
+│   ├── program.py            what every exam uses to run the program
+│   ├── fakes.py              fake GitHub and Linear, also for the tests
+│   └── <project>/            its spec, its exam and a right solution
 ├── config/                   example of the hooks generated for each agent tool
 ├── docs/
 │   └── research/             software factory research
@@ -39,7 +48,7 @@ nagare/
 │   ├── template.json         starting point for a new integration
 │   └── integrations/         one manifest per service, such as linear.json
 ├── scripts/
-│   └── nagare.py             the only command: install, update, login, start, next, run, answer and status
+│   └── nagare.py             the only command: install, update, login, start, next, run, answer, status and benchmark
 ├── skills/                   how the chat and the agents do each step
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
@@ -96,6 +105,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule that the installation adds to the user's settings asks for a click each time; do not remove it or add a rule that allows the command.
 - There is no `.claude` folder in this repository. What the user's `.claude` needs from Nagare comes from the installation, and works in any folder.
 - The installation adds to what the user has and never replaces it. It only changes its own files, and keeps a backup of what the user changed in them.
+- The autopilot that answers in the place of the user lives only in `benchmarks/`, with the fake GitHub and Linear. Never connect it to the real ones.
+- The agents never see an exam of the benchmark. Do not mention one in a skill or in a prompt.
 - There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script.
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
 - There is one adapter per agent tool, in Python, in `adapters/`.
@@ -110,7 +121,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - An update waits for a step to end, but it can happen between two steps. Then the rest of that run uses the new program and skills.
 - The installation rewrites the whole settings file to add its rule. A change that another program makes in the same instant can be lost.
 - On Windows the program still runs in WSL, so the skills installed there stop working if the distribution is renamed or removed.
-- The fake agent proves the engine, not the quality of the skills.
+- The fake agent proves the engine, not the quality of the skills. The benchmark tries them, but only on small and clean projects, and its results vary.
+- The weak points of the benchmark are in `benchmarks/README.md`.
 - The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.
 - The sections of a spec are recognized by their order. Swapped sections pass the check.
 - The script replaces the text of the card. It keeps what was there when the run started, but an edit made during the run is lost.

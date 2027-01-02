@@ -1,0 +1,39 @@
+# Resumo de gastos por categoria
+
+## Problema
+O arquivo de gastos que o usuário exporta vem bagunçado, e somar por categoria na planilha toma tempo todo mês.
+
+## O que entra
+Um comando que lê um CSV e mostra o total de cada categoria. O arquivo sempre tem o cabeçalho `data,descricao,categoria,valor`. Por exemplo, para este arquivo:
+
+```
+data,descricao,categoria,valor
+2026-03-01,Mercado,Alimentação,"1.100,50"
+2026-03-02,Ônibus,transporte,12
+2026-03-05,Padaria, alimentação ,"9,5"
+```
+
+`python gastos.py gastos.csv` mostra:
+
+```
+alimentação: 1.110,00
+transporte: 12,00
+total: 1.122,00
+```
+
+## O que fica de fora
+Gráficos, várias moedas, mudar o arquivo e juntar arquivos.
+
+## Critérios de aceite
+1. Mostra uma linha por categoria, do maior total para o menor, e por último a linha `total: ` com a soma. Totais iguais ficam em ordem alfabética.
+2. Os totais aparecem com duas casas, vírgula nos centavos e ponto nos milhares, como `1.234,50`.
+3. Categorias que só diferem por maiúsculas, ou por espaços no começo e no fim, são a mesma, e aparecem em minúsculas.
+4. Uma categoria vazia, ou só com espaços, aparece como `sem categoria`.
+5. Um valor negativo, como `-20,00`, é um estorno e diminui o total da categoria.
+6. Uma linha é ignorada se a data não existir ou não estiver como AAAA-MM-DD, ou se o valor não for um número. Nesse caso, a última linha da saída, depois do total, é `linhas ignoradas: ` com a quantidade. Sem linhas ignoradas, ela não aparece. Linhas em branco não contam.
+7. `python gastos.py gastos.csv --mes 2026-03` soma só os gastos daquele mês. As linhas ignoradas continuam sendo contadas no arquivo inteiro.
+8. Se não houver nenhum gasto para somar, mostra só `Nenhum gasto.`
+9. Se o arquivo não existir, mostra `erro: arquivo não encontrado` na saída de erro e termina com código 1.
+
+## Tecnologia e limites
+Python, sem bibliotecas. O arquivo `gastos.py` fica na raiz do repositório. O CSV é UTF-8, com ou sem BOM, e usa aspas quando um campo tem vírgula. As somas são exatas nos centavos.

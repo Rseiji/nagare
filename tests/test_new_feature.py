@@ -1,12 +1,9 @@
-import subprocess
-
 import pytest
 
+from benchmarks.fakes import FakeGitHub, FakeLinear
 from workflows import new_feature, spec
 from workflows.engine.agent import AgentReply, FakeAgent
 from workflows.engine.flow import Context, FlowError, advance, answer, first_step
-from workflows.engine.github import GitHubError, PullRequest, Repository
-from workflows.engine.linear import Card
 from workflows.engine.state import create_run, load_run
 
 SPEC = """# Contador de palavras
@@ -64,97 +61,6 @@ PARTS = [
         "reason": "Um erro.",
     },
 ]
-
-
-class FakeLinear:
-    """Keeps the cards in memory. The feature is RSE-1, and each new card gets the next code."""
-
-    def __init__(self, description="Quero contar palavras."):
-        self.cards = {
-            "RSE-1": Card("id", "RSE-1", "Contador", description, "Todo", "url", "team", None)
-        }
-        self.created = {}
-        self.comments = {}
-        self.moves = []
-
-    @property
-    def saved(self):
-        return self.cards["RSE-1"]
-
-    @property
-    def states(self):
-        """The states of the feature, without repetition in a row."""
-        states = [state for code, state in self.moves if code == "RSE-1"]
-        return [state for i, state in enumerate(states) if i == 0 or state != states[i - 1]]
-
-    def card(self, code):
-        return self.cards[code.upper()]
-
-    def _change(self, card, **values):
-        self.cards[card.code] = Card(**{**self.cards[card.code].__dict__, **values})
-        return self.cards[card.code]
-
-    def describe(self, card, description):
-        return self._change(card, description=description)
-
-    def move(self, card, state):
-        self.moves.append((card.code, state))
-        return self._change(card, state=state)
-
-    def comment(self, card, run_id, name, body):
-        self.comments[run_id, name] = (card.code, body)
-
-    def create_subtask(self, parent, run_id, name, title, description):
-        key = (run_id, name)
-        if key not in self.created:
-            code = f"RSE-{len(self.cards) + 1}"
-            self.created[key] = code
-            self.cards[code] = Card(code, code, title, description, "Backlog", "url", "team", None)
-        return self.cards[self.created[key]]
-
-
-class FakeGitHub:
-    """Keeps the repository in a folder, so git works for real."""
-
-    def __init__(self, folder):
-        self.remote = folder / "remote.git"
-        self.owner = None
-        self.pulls = []
-
-    def _git(self, *arguments):
-        done = subprocess.run(
-            ["git", "-C", str(self.remote), *arguments], check=True, capture_output=True, text=True
-        )
-        return done.stdout.strip()
-
-    def create_repository(self, name, run_id):
-        if self.owner is None:
-            self.owner = run_id
-            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True)
-            tree = self._git("write-tree")
-            self._git("update-ref", "refs/heads/main", self._git("commit-tree", tree, "-m", "new"))
-        elif self.owner != run_id:
-            raise GitHubError("already exists")
-        return Repository(f"me/{name}", str(self.remote), "main")
-
-    def open_pull_request(self, repository, branch, base, title, body):
-        found = [pull for pull in self.pulls if pull["branch"] == branch]
-        if not found:
-            found = [{"branch": branch, "title": title, "body": body, "state": "open"}]
-            self.pulls += found
-        return self.pull_request(repository, self.pulls.index(found[0]) + 1)
-
-    def pull_request(self, repository, number):
-        return PullRequest(number, f"url/{number}", self.pulls[number - 1]["state"])
-
-    def merge(self):
-        """What the user does on GitHub with the newest pull request."""
-        pull = self.pulls[-1]
-        self._git("update-ref", "refs/heads/main", f"refs/heads/{pull['branch']}")
-        pull["state"] = "merged"
-
-    def files(self, branch="main"):
-        return self._git("ls-tree", "-r", "--name-only", branch).splitlines()
 
 
 class FakeProject:

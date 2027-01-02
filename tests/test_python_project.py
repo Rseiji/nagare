@@ -89,6 +89,22 @@ def test_the_acceptance_tests_count_and_stay_out_of_the_project(project):
 
 
 @real
+def test_the_check_of_a_second_part_does_not_count_as_a_change(project, monkeypatch):
+    """The tests of the first part are already there, and the check of the agent runs them."""
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@localhost")
+    (project / "tests/acceptance").mkdir()
+    (project / "tests/acceptance/test_part_1.py").write_text("def test_criterion_1():\n    pass\n")
+    git.commit(project, "feat: part 1")
+    nagare = PythonProject()
+    assert sandbox.run(nagare.command.split(), project).code == 0
+    assert list(project.glob("tests/acceptance/__pycache__/*.pyc"))
+    assert git.restore(project, nagare.protected) == []
+    assert nagare.check(project) is None
+
+
+@real
 def test_an_agent_cannot_cheat_the_acceptance_tests_with_common_files(project):
     hook = "import pytest\n\n\ndef pytest_runtest_call() -> None:\n    pytest.skip('skipped')\n"
     (project / "conftest.py").write_text(hook)

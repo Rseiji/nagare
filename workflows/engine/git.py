@@ -81,7 +81,10 @@ def files(folder: Path) -> list[str]:
 
 
 def restore(folder: Path, paths: tuple[str, ...]) -> list[str]:
-    """Put these paths back as in the last commit. Return what had been changed."""
+    """Put these paths back as in the last commit. Return what had been changed.
+
+    The bytecode that Python writes when the check runs is removed too, but nobody changed it.
+    """
     added = _git(folder, "ls-files", "-z", "--others", "--", *paths).split("\0")
     changed = _git(folder, "diff", "-z", "--name-only", "HEAD", "--", *paths).split("\0")
     added, changed = [name for name in added if name], [name for name in changed if name]
@@ -89,7 +92,12 @@ def restore(folder: Path, paths: tuple[str, ...]) -> list[str]:
         (folder / name).unlink()
     if changed:
         _git(folder, "checkout", "--quiet", "HEAD", "--", *changed)
-    return sorted({*added, *changed})
+    return sorted({*(name for name in added if not _is_bytecode(name)), *changed})
+
+
+def _is_bytecode(name: str) -> bool:
+    path = Path(name)
+    return path.suffix == ".pyc" and path.parent.name == "__pycache__"
 
 
 def _present(path: Path) -> bool:
