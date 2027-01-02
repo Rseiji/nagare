@@ -17,6 +17,11 @@ TASKS = ("design", "base", "split", "tests", "build", "reproduce", "fix")
 WITH_LEVELS = ("tests", "build")
 """These happen once for each part, and each part has a level."""
 
+REVIEWERS = ("reviewer", "reviewer-alternative")
+"""Who verifies a document, in order of preference. The author decides which one is used."""
+
+FAMILIES = ("haiku", "sonnet", "opus", "fable")
+
 Line = tuple[str, Level | None]
 """A task and its level. The level is None in a task that has none."""
 
@@ -56,6 +61,23 @@ class Roster:
         agent = self._agents[self._tasks[line]]
         return self._agents[agent.stronger] if correction >= 2 and agent.stronger else agent
 
+    def reviewer(self, author_model: str | None) -> Member:
+        """The first one with another model than the author. It may be unknown."""
+        reviewers = [self._agents[name] for name in REVIEWERS]
+        for member in reviewers:
+            if not author_model or family(member.model) != family(author_model):
+                return member
+        raise SettingsError(
+            f"The author used '{author_model}', and every reviewer uses the same model. "
+            f"Change the model of {' or '.join(REVIEWERS)} in the settings."
+        )
+
+    def reviewers(self) -> list[Row]:
+        return [
+            Row("verify", None, member, member, (name, None) in self._changed)
+            for name, member in ((name, self._agents[name]) for name in REVIEWERS)
+        ]
+
     def rows(self) -> list[Row]:
         return [
             Row(
@@ -80,7 +102,14 @@ def load(settings: dict[str, Any] | None = None, path: Path | None = None) -> Ro
         for line, name in chosen.items()
         if (name, mine[name]) != (tasks[line], agents.get(tasks[line]))
     }
+    changed |= {(name, None) for name in REVIEWERS if mine[name] != agents[name]}
     return Roster(mine, chosen, changed)
+
+
+def family(model: str) -> str:
+    """`opus` and `claude-opus-5-6` are the same. An unknown name is compared as it is."""
+    name = model.strip().lower()
+    return next((known for known in FAMILIES if known in name), name)
 
 
 def _lines() -> list[Line]:
@@ -108,6 +137,12 @@ def _table(data: dict[str, Any], path: Path) -> tuple[dict[str, Member], dict[Li
         if stronger is not None and not isinstance(stronger, str):
             raise wrong(f"'stronger' of '{name}' must be the name of an agent, or null.")
         agents[name] = Member(name, model, stronger)
+
+    for name in REVIEWERS:
+        if name not in agents:
+            raise wrong(f"there is no agent '{name}', which verifies documents.")
+        if agents[name].stronger:
+            raise wrong(f"'{name}' verifies documents, so its 'stronger' must be null.")
 
     tasks: dict[Line, str] = {}
     for task, value in data["tasks"].items():

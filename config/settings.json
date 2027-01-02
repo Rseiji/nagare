@@ -29,7 +29,9 @@
   "agents": {
     "light": { "model": "haiku", "stronger": "standard" },
     "standard": { "model": "sonnet", "stronger": "strong" },
-    "strong": { "model": "opus", "stronger": null }
+    "strong": { "model": "opus", "stronger": null },
+    "reviewer": { "model": "sonnet", "stronger": null },
+    "reviewer-alternative": { "model": "opus", "stronger": null }
   },
   "tasks": {
     "design": "strong",

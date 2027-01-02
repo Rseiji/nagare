@@ -130,6 +130,20 @@ Before each action in Linear or GitHub, here and in the workflows, Nagare checks
 
 `nagare configure` also asks how the chat can use each service. If you choose only `nagare`, Claude's own connection to it is blocked, and so are `gh` and `curl` to it, in all your projects. It starts as no, because `nagare` does not have a command for everything yet. This is not a full barrier: a command written in another way can get through.
 
+**Look for mistakes in a document**
+
+```bash
+nagare verify plan.md --type plan --request request.md --author-model opus
+```
+
+An agent that did not write the document reads it, with another model than the author, and lists what would make the work go wrong. Each problem is grave, a decision for you, or a warning. It changes nothing and approves nothing.
+
+- **Types:** `spec`, `bug-report`, `design`, `split`, `prd` and `plan`.
+- **`--request`:** a file with what was asked. For a `design` or a `split`, it is the approved spec. A `split` also needs `--design`, and both accept `--decisions`, with what you decided.
+- **`--project`:** the repository that the document talks about. Only what was committed is seen.
+
+It uses your subscription. How often it is right was not measured yet, and the workflows do not use it. The results are in `~/.local/state/nagare/verifications/`.
+
 **Choose who does each task**
 
 `nagare agents` shows which model does each kind of task, and `nagare agents --results` shows how each one did so far. To change one, use `agents` and `tasks` in your settings. See [what each setting is](config/README.md).
@@ -174,6 +188,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-ai-text`](skills/nagare-ai-text/SKILL.md): how the chat points at what looks written by AI in a text. Adapted from humanizer, under the MIT License.
 - [`skills/nagare-existing`](skills/nagare-existing/SKILL.md): what every agent also receives when the project already exists.
 - [`skills/nagare-bug-report`](skills/nagare-bug-report/SKILL.md), [`skills/nagare-reproduce`](skills/nagare-reproduce/SKILL.md) and [`skills/nagare-fix`](skills/nagare-fix/SKILL.md): how the chat writes a bug report, and how agents reproduce the bug and fix it.
+- [`skills/nagare-verify`](skills/nagare-verify/SKILL.md): how an agent looks for mistakes in a document that another one wrote.
 - [`skills/nagare-update`](skills/nagare-update/SKILL.md): how the chat updates Nagare when you ask.
 
 The access rules come from these files:

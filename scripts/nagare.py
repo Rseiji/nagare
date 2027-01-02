@@ -26,7 +26,8 @@ from workflows.engine import (
     roster,
     state,
 )
-from workflows.engine.agent import Agent
+from workflows.engine import verify as verifier
+from workflows.engine.agent import Agent, AgentError
 from workflows.engine.claude import ClaudeAgent
 from workflows.engine.config import SettingsError
 from workflows.engine.flow import FlowError, Workflow
@@ -35,6 +36,7 @@ from workflows.engine.git import GitError
 from workflows.engine.github import GitHub, GitHubError
 from workflows.engine.mcp import McpError
 from workflows.engine.state import Run, StateError
+from workflows.new_feature import spec as spec_format
 from workflows.new_feature import workflow as new_feature
 
 WORKFLOWS: dict[str, tuple[Workflow, Agent]] = {
@@ -55,6 +57,7 @@ ERRORS = (
     AccessError,
     GitError,
     GitHubError,
+    AgentError,
 )
 
 
@@ -235,6 +238,50 @@ def answer(options: argparse.Namespace) -> int:
     return 0
 
 
+def verify(options: argparse.Namespace) -> int:
+    kind, document = options.type, _text(options.file)
+    attachments = _attachments(options)
+    if kind in ("spec", "bug-report"):
+        # What the script can check alone is free, so it comes first.
+        try:
+            spec_format.parse(document)
+        except spec_format.SpecError as error:
+            raise StateError(str(error)) from error
+    data = config.load()
+    reviewer = roster.load(data).reviewer(options.author_model)
+    if not options.author_model:
+        print("Without --author-model, this only guarantees a separate call, not another model.")
+    print(f"{reviewer.name} ({reviewer.model}) is reading {options.file.name}.", flush=True)
+    done = verifier.verify(
+        ClaudeAgent(),
+        reviewer,
+        new_feature.skill("nagare-verify"),
+        kind,
+        document,
+        attachments,
+        config.limits(data).budget_usd,
+        options.author_model,
+        options.project,
+    )
+    print(f"\n{verifier.describe(done)}")
+    return 1 if done.count("grave") or done.count("user_decision") else 0
+
+
+def _attachments(options: argparse.Namespace) -> dict[str, str]:
+    """What the reviewer needs besides the document, which depends on its type."""
+    kind, feature = options.type, options.type in ("design", "split")
+    if (kind == "split") != bool(options.design):
+        raise StateError("Use --design with the type 'split', and only with it.")
+    if options.decisions and not feature:
+        raise StateError("Use --decisions only with the types 'design' and 'split'.")
+    found = {"The approved spec" if feature else "The original request": _text(options.request)}
+    if options.decisions:
+        found["What the user decided"] = _text(options.decisions)
+    if options.design:
+        found["The chosen design"] = _text(options.design)
+    return found
+
+
 def status(options: argparse.Namespace) -> int:
     if options.run:
         _show(state.load_run(options.run))
@@ -250,9 +297,10 @@ def status(options: argparse.Namespace) -> int:
 def agents(options: argparse.Namespace) -> int:
     if options.results:
         return _agents_results()
-    line = "{:<11}{:<9}{:<12}{:<20}{:<20}{}"
+    line = "{:<11}{:<9}{:<22}{:<20}{:<20}{}"
     print(line.format("Task", "Level", "Agent", "Model", "2nd correction", "From"))
-    for row in roster.load(config.load()).rows():
+    table = roster.load(config.load())
+    for row in [*table.rows(), *table.reviewers()]:
         origin = "yours" if row.changed else "Nagare"
         print(
             line.format(
@@ -264,7 +312,8 @@ def agents(options: argparse.Namespace) -> int:
                 origin,
             )
         )
-    print(f"\nTo change it: {_settings_file()}")
+    print("\nverify: the first one with another model than who wrote the document.")
+    print(f"To change it: {_settings_file()}")
     return 0
 
 
@@ -479,6 +528,29 @@ def _parser() -> argparse.ArgumentParser:
     notes.add_argument("--note", help="a reason or an instruction")
     notes.add_argument("--note-file", type=Path, help="the same, read from a file")
     command.set_defaults(command=answer)
+
+    command = commands.add_parser(
+        "verify", help="ask another agent for mistakes in a document (uses the subscription)"
+    )
+    command.add_argument("file", type=Path, help="the document")
+    command.add_argument("--type", choices=verifier.KINDS, required=True)
+    command.add_argument(
+        "--request",
+        type=Path,
+        required=True,
+        help="file with what was asked. For a design or a split, the approved spec",
+    )
+    command.add_argument(
+        "--author-model", metavar="model", help="who wrote it, so the reviewer uses another one"
+    )
+    command.add_argument(
+        "--project", type=Path, metavar="folder", help="its repository. Only commits are seen"
+    )
+    command.add_argument("--design", type=Path, help="file with the chosen design, for a split")
+    command.add_argument(
+        "--decisions", type=Path, help="file with what the user decided, for a design or a split"
+    )
+    command.set_defaults(command=verify)
 
     command = commands.add_parser("status", help="show a run, or list all of them")
     command.add_argument("run", nargs="?")
