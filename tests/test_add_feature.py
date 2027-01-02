@@ -80,7 +80,9 @@ class ExistingSession(Session):
         ):
             subprocess.run(["git", "-C", copy, *arguments], check=True, capture_output=True)
         self.project = project or FakeExisting()
-        self.workflow = add_feature.build(lambda: self.board, self.github, self.project)
+        self.workflow = add_feature.build(
+            lambda: self.board, self.github, self.project, lambda: self.feature_branch
+        )
         self.requests = []
         self.replies = [AgentReply("done", "ok", PROPOSAL), SPLIT, *replies]
         self.last_step = None
@@ -152,9 +154,8 @@ def test_the_whole_feature(start):
     session.to_the_parts()
     session.github.merge()
     session.answer("merged")
-    session.github.merge()
-    data = session.answer("merged")
-    assert data["step"] == "merge-release"
+    data = session.merge()
+    assert data["step"] == "merge-feature"
     assert session.github.files() == sorted(OLD)
     data = session.merge()
     assert data["status"] == "done"
@@ -306,126 +307,51 @@ def test_what_protects_the_project_raises_the_level(start, tests, files, level):
     assert data["results"]["split"]["parts"][0]["level"] == level
 
 
-# The branches.
-
-
-def add_branch(session, name, file):
-    """A branch that the project already had, with one more file than the main one."""
-    github = session.github
-    github._git("branch", name, "main")
-    blob = github._git("hash-object", "-w", "--path", file, str(github.remote / "HEAD"))
-    tree = github._git("ls-tree", "main") + f"\n100644 blob {blob}\t{file}\n"
-    made = subprocess.run(
-        ["git", "-C", github.remote, "mktree"],
-        input=tree,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    commit = github._git("commit-tree", made.stdout.strip(), "-p", "main", "-m", name)
-    github._git("update-ref", f"refs/heads/{name}", commit)
-
-
 def branches(session):
     return session.github._git("branch", "--format=%(refname:short)").splitlines()
 
 
-def test_develop_is_only_created_after_the_approval(start):
+def test_the_branch_of_the_feature_is_only_created_after_the_design(start):
     session = start(*part(1, "one.py"))
-    data = session.run()
-    assert "no branch develop" in data["question"]["text"]
-    assert "creates it on GitHub, from main" in data["question"]["text"]
-    assert branches(session) == ["main"]
-    session.last_step = "publish-spec"
+    assert "go to the branch feature/rse-1-1" in session.run()["question"]["text"]
     session.answer("approve")
-    assert branches(session) == ["develop", "main"]
-    assert session.github._git("rev-parse", "develop") == session.github._git("rev-parse", "main")
-
-
-def test_a_rejected_spec_does_not_create_develop(start):
-    session = start()
-    session.run()
-    session.answer("reject")
     assert branches(session) == ["main"]
-
-
-def test_an_existing_develop_is_used(start):
-    session = start(*part(1, "one.py"))
-    add_branch(session, "develop", "new.py")
-    before = session.github._git("rev-parse", "develop")
-    data = session.run()
-    assert "develop, which already exists" in data["question"]["text"]
-    assert "creates it" not in data["question"]["text"]
-    session.answer("approve")
+    session.last_step = "split"
     session.answer("1")
-    (pull,) = session.github.pulls
-    assert (pull["branch"], pull["base"]) == ("feature/rse-2-part-1", "develop")
-    assert "new.py" in session.github.files(pull["branch"])
-    assert session.github._git("rev-parse", "develop") == before
+    assert branches(session) == ["feature/rse-1-1", "main"]
 
 
-def test_the_main_branch_can_have_another_name(start):
+def test_other_work_in_the_main_branch_is_kept_and_checked(start):
+    """The main branch moves during the feature, and can have any name."""
     session = start(*part(1, "one.py"), *part(2, "two.py"))
-    session.github.rename_main("master")
-    assert "from master" in session.run()["question"]["text"]
-    session.answer("approve")
-    session.answer("1")
+    github = session.github
+    github.rename_main("trunk")
+    session.to_the_parts()
+    blob = github._git("hash-object", "-w", str(github.remote / "HEAD"))
+    made = subprocess.run(
+        ["git", "-C", github.remote, "mktree"],
+        input=github._git("ls-tree", "trunk") + f"\n100644 blob {blob}\tother.py\n",
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    commit = github._git("commit-tree", made.stdout.strip(), "-p", "trunk", "-m", "other")
+    github._git("update-ref", "refs/heads/trunk", commit)
     session.merge()
-    assert session.merge()["step"] == "merge-release"
-    assert session.github.pulls[-1]["base"] == "master"
-    assert session.merge()["status"] == "done"
-    assert branches(session)[0] == "develop"
-    assert "main" not in branches(session)
+    assert session.merge()["step"] == "merge-feature"
+    assert "other.py" not in github.files("feature/rse-1-1")
+    data = session.merge()
+    assert data["status"] == "done"
+    assert {"one.py", "two.py", "other.py"} <= set(github.files("trunk"))
+    project = load_run(session.id).path / "work" / "project"
+    assert (project / "other.py").is_file()
+    assert session.targets()[-1] == ("feature/rse-1-1", "trunk")
 
 
-@pytest.mark.parametrize("main", ["main", "master"])
-def test_develop_can_be_the_default_branch(start, main):
-    session = start()
-    session.github.rename_main(main)
-    session.github._git("branch", "develop", main)
-    session.github.default = "develop"
-    data = session.run()
-    assert data["step"] == "approve-spec"
-    assert data["results"]["study"]["main"] == main
-
-
-@pytest.mark.parametrize(
-    ("others", "message"),
-    [(["main", "master"], "both main and master exist"), ([], "there is no main or master")],
-)
-def test_it_stops_when_the_main_branch_is_not_known(start, others, message):
-    session = start()
-    session.github.rename_main("develop")
-    for name in others:
-        session.github._git("branch", name, "develop")
-    data = session.run()
-    assert (data["status"], data["step"]) == ("error", "study")
-    assert message in data["message"]
-    # The user says which one it is, and the same step goes on.
-    session.github._git("branch", "stable", "develop")
-    session.github.default = "stable"
-    run = load_run(session.id)
-    advance(run, session.workflow, FakeAgent(session._reply))
-    assert run.data["results"]["study"]["main"] == "stable"
-
-
-@pytest.mark.parametrize("asked", [True, False])
-def test_an_old_run_ends_the_old_way(start, asked):
-    """The question may have been shown before the update, or only after it."""
+def test_without_the_branch_each_part_goes_to_main(start, monkeypatch):
+    monkeypatch.setattr(ExistingSession, "feature_branch", False)
     session = start(*part(1, "one.py"), *part(2, "two.py"))
-    session.run()
-    session.make_old("study")
-    if not asked:
-        run = load_run(session.id)
-        run.data.update(status="ready", question=None)
-        run.save()
-        assert "develop" not in session.run()["question"]["text"]
-    session.answer("approve")
-    session.answer("1")
+    session.to_the_parts()
     session.merge()
     assert session.merge()["status"] == "done"
-    assert [(pull["branch"], pull["base"]) for pull in session.github.pulls] == [
-        ("feat/rse-2-part-1", "main"),
-        ("feat/rse-3-part-2", "main"),
-    ]
-    assert "develop" not in branches(session)
+    assert session.targets() == [("feat/rse-2-part-1", "main"), ("feat/rse-3-part-2", "main")]

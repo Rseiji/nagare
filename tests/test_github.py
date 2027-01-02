@@ -157,16 +157,16 @@ def test_a_repository_that_cannot_be_used_is_refused(server, repos, message):
 
 def test_a_branch_is_created_once_and_never_moved(server):
     for commit in ("abc", "def"):
-        server.github.create_branch("me/app", "release/rse-1-1", commit)
+        server.github.create_branch("me/app", "feature/rse-1-1", commit)
     (branch,) = server.data["refs"].values()
-    assert branch == {"ref": "refs/heads/release/rse-1-1", "object": {"sha": "abc"}}
+    assert branch == {"ref": "refs/heads/feature/rse-1-1", "object": {"sha": "abc"}}
     assert server.count("POST") == 1
 
 
 def test_a_branch_is_not_created_without_permission(server):
     server.blocked = "create_branch"
     with pytest.raises(AccessError):
-        server.github.create_branch("me/app", "develop", "abc")
+        server.github.create_branch("me/app", "feature/rse-1-1", "abc")
     assert server.data["refs"] == {}
 
 
@@ -211,7 +211,7 @@ def test_a_missing_program_is_reported():
 
 def test_every_call_is_checked_first(server):
     server.github.create_repository("app", "rse-1-1")
-    server.github.create_branch("me/app", "develop", "abc")
+    server.github.create_branch("me/app", "feature/rse-1-1", "abc")
     server.github.pull_request("me/app", open_one(server).number)
     assert len(server.checked) == len(server.data["calls"])
     used = {("github", action) for action in server.checked}

@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 
-from workflows.engine import board_factory, git
+from workflows.engine import board_factory, config, git
 from workflows.engine.agent import AgentReply, Level
 from workflows.engine.board import Board, Stage
 from workflows.engine.flow import (
@@ -33,15 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SKILLS = next(path for path in (ROOT / "skills", ROOT.parent / "skills") if path.is_dir())
 
 
-DEVELOP = "develop"
-"""Where the work goes. Only a release or a hotfix reaches the main branch."""
-
 DECISIONS = {"include": "Accepted", "ignore": "Do not do", "later": "Left for later, do not do"}
-
-MERGE_COMMIT = (
-    'Merge it with "Create a merge commit", and not with a squash or a rebase. Those make other '
-    "commits with the same changes, and then the next release can have conflicts."
-)
 
 _TEXT = {"type": "string", "minLength": 1}
 
@@ -136,10 +128,17 @@ class NewFeature:
     The workflow for a project that already exists changes some of them, in `add_feature`.
     """
 
-    def __init__(self, board: Callable[[], Board], github: GitHub, project: Project):
+    def __init__(
+        self,
+        board: Callable[[], Board],
+        github: GitHub,
+        project: Project,
+        feature_branch: Callable[[], bool] = lambda: False,
+    ):
         self._board = board
         self._github = github
         self._project = project
+        self._wants_feature_branch = feature_branch
 
     def workflow(self) -> Workflow:
         return Workflow("new-feature", self._steps, check, self._needs)
@@ -250,23 +249,29 @@ class NewFeature:
                 "the script tests every criterion in what you merged",
                 self.final_check,
             ),
-            *([] if self._before_develop(results) else self._steps_of_release()),
+            *(self._steps_of_feature() if _feature_branch(results.get("read-card", {})) else []),
             Step("finish", "Finish", "the script closes the card", self.finish),
         ]
 
-    def _steps_of_release(self) -> list[Step]:
+    def _steps_of_feature(self) -> list[Step]:
         return [
             Step(
-                "release",
-                "Open the release",
-                "the script opens a pull request from develop to the main branch",
-                self.release,
+                "publish-feature",
+                "Open the pull request of the feature",
+                "the script opens one pull request with all the parts",
+                self.publish_feature,
             ),
             Step(
-                "merge-release",
-                "Review the release",
-                "you merge the pull request of the release",
-                self.merge_release,
+                "merge-feature",
+                "Review the feature",
+                "you merge the whole feature",
+                self.merge_feature,
+            ),
+            Step(
+                "check-main",
+                "Check the main branch",
+                "the script tests every criterion again, with the other work that is there",
+                self.check_main,
             ),
         ]
 
@@ -318,7 +323,15 @@ class NewFeature:
 
     def read_card(self, context: Context) -> Outcome:
         card = self._board().card(context.card)
-        return Done({"title": card.title, "original": spec.original_request(card.description)})
+        # Saved here, so a change in the settings does not move a run that already started.
+        branch = f"feature/{context.run_id}" if self._wants_feature_branch() else None
+        return Done(
+            {
+                "title": card.title,
+                "original": spec.original_request(card.description),
+                "feature_branch": branch,
+            }
+        )
 
     def approve_spec(self, context: Context) -> Outcome:
         if context.answer is None:
@@ -334,10 +347,16 @@ class NewFeature:
 
     def _place(self, context: Context) -> str:
         """Where the code goes, for the user to approve."""
+        text = f"The code will go to a new private repository called {context.repository}."
+        return text + self._about_branch(context)
+
+    def _about_branch(self, context: Context) -> str:
+        branch = _feature_branch(context.result("read-card"))
+        if not branch:
+            return ""
         return (
-            f"The code will go to a new private repository called {context.repository}. "
-            "The pull requests go to the branch develop, and the last one is the release, which "
-            "takes everything to the main branch."
+            f" The pull requests of the parts go to the branch {branch}. The last one takes the "
+            "whole feature to the main branch."
         )
 
     def publish_spec(self, context: Context) -> Outcome:
@@ -394,21 +413,29 @@ class NewFeature:
         repository = self._github.create_repository(context.repository, context.run_id)
         folder = context.folder("project")
         git.clone(repository.clone_url, folder)
-        git.open_base(folder, repository.default_branch)
-        main = main_branch(folder, repository.default_branch)
-        commit = git.current_commit(folder)
-        self._github.create_branch(repository.full_name, DEVELOP, commit)
-        git.start_branch(folder, f"feature/{context.card}-base", DEVELOP)
+        name, main = repository.full_name, repository.default_branch
+        base = self._open_feature_branch(context, name, main)
+        git.start_branch(folder, _base_branch(context), base)
         libraries = [item["name"] for item in context.result("choose-design")["libraries"]]
         self._project.set_up(folder, context.repository, libraries)
         git.commit(folder, "chore: add the check and its settings")
         return Done(
-            {"name": repository.full_name, "main": main, "develop": DEVELOP},
-            f"Created https://github.com/{repository.full_name}, with the branch develop",
+            {"name": name, "main": main},
+            f"Created https://github.com/{name}",
         )
 
+    def _open_feature_branch(self, context: Context, name: str, main: str) -> str:
+        """Create the branch of the feature, if the run has one. Return where the work goes."""
+        branch = _feature_branch(context.result("read-card"))
+        if not branch:
+            return main
+        folder = context.folder("project")
+        git.open_base(folder, main)
+        self._github.create_branch(name, branch, git.current_commit(folder))
+        return branch
+
     def base(self, context: Context) -> Outcome:
-        self._start_branch(context, self._base_branch(context))
+        self._start_branch(context, _base_branch(context))
         prompt = self._task(context, "nagare-base")
         reply = self._ask_to_edit(context, prompt, "base")
         if not isinstance(reply, AgentReply):
@@ -426,7 +453,7 @@ class NewFeature:
             "The script checked style, types and tests.\n\n"
             f"## Notes of the agent, not checked\n\n{context.result('base')['notes']}\n"
         )
-        return self._publish(context, self._base_branch(context), "chore: set up the project", body)
+        return self._publish(context, _base_branch(context), "chore: set up the project", body)
 
     def merge_base(self, context: Context) -> Outcome:
         return self._wait_for_merge(context, context.result("publish-base"))
@@ -459,7 +486,7 @@ class NewFeature:
         return []
 
     def _show_base(self, context: Context) -> None:
-        self._start_branch(context, self._base_branch(context))
+        self._start_branch(context, _base_branch(context))
 
     def publish_parts(self, context: Context) -> Outcome:
         board = self._board()
@@ -493,7 +520,7 @@ class NewFeature:
             )
         board.move(feature, Stage.WORKING)
         board.move(board.card(_part_card(context, number)["code"]), Stage.WORKING)
-        self._start_branch(context, self._part_branch(context, number))
+        self._start_branch(context, _part_branch(context, number))
         return Done(self._prepare_part(context))
 
     def _prepare_part(self, context: Context) -> dict[str, Any]:
@@ -535,7 +562,7 @@ class NewFeature:
                 # The tests were written before this change, so they come again.
                 change = _describe_decision(context.decisions[-1])
                 return Redo(f"The user accepted a change: {change}", f"part-{number}-tests")
-        self._start_branch(context, self._part_branch(context, number))
+        self._start_branch(context, _part_branch(context, number))
         prompt = f"{self._task(context, 'nagare-implement')}\n\n{_part_text(context, number)}"
         reply = self._ask_to_edit(
             context, prompt, "build", _part(context, number)["level"], building=True
@@ -569,8 +596,7 @@ class NewFeature:
             f"\n\n{self._notes_of_part(context, number)}"
             f"## Notes of the agent, not checked\n\n{notes}\n"
         )
-        branch = self._part_branch(context, number)
-        return self._publish(context, branch, f"feat: {part['title']}", body)
+        return self._publish(context, _part_branch(context, number), f"feat: {part['title']}", body)
 
     def _checked(self, context: Context) -> str:
         return "style, types, tests"
@@ -590,37 +616,63 @@ class NewFeature:
     # The end.
 
     def final_check(self, context: Context) -> Outcome:
+        return self._check_merged(context, self._base(context))
+
+    def check_main(self, context: Context) -> Outcome:
+        return self._check_merged(context, self._repository(context)["main"])
+
+    def _check_merged(self, context: Context, branch: str) -> Outcome:
         """Check what is on GitHub now. If it fails, the user fixes it there and tries again."""
         folder = context.folder("project")
-        git.open_base(folder, self._base(context))
+        git.open_base(folder, branch)
         count = len(context.result("split")["parts"])
         files = [self._tests_file(context, number) for number in range(1, count + 1)]
         missing = [file for file in files if not (folder / file).is_file()]
         if missing:
-            return Failed(f"These acceptance tests are not in the project: {', '.join(missing)}.")
+            return Failed(f"These acceptance tests are not in {branch}: {', '.join(missing)}.")
         error = self._check(context)
         if error:
             return Failed(error)
         total = len(spec.parse(context.spec).criteria)
-        return Done(
-            {"commit": git.current_commit(folder)},
-            f"Style, types, tests and the {total} criteria passed after the merge.",
-        )
+        checked = f"The {total} criteria and {self._checked(context)} passed in {branch}"
+        return Done(summary=f"{checked}, after the merge.")
 
-    def release(self, context: Context) -> Outcome:
+    def publish_feature(self, context: Context) -> Outcome:
         card = self._board().card(context.card)
-        body = (
-            f"The release of [{card.code}]({card.url}). It takes to "
-            f"`{self._repository(context)['main']}` everything that is in `{DEVELOP}`, also other "
-            "work that was there.\n\nThe script checked this exact commit."
+        approved = spec.parse(context.spec)
+        cards = context.result("publish-parts")["cards"]
+        parts = [
+            f"- [{card['code']}]({card['url']}), {part['title']}: "
+            f"{context.result(f'part-{number}-publish')['url']}"
+            for number, (part, card) in enumerate(
+                zip(context.result("split")["parts"], cards, strict=True), start=1
+            )
+        ]
+        criteria = [f"- [x] {i}. {text}" for i, text in enumerate(approved.criteria, start=1)]
+        body = "\n".join(
+            [
+                f"The whole feature of [{card.code}]({card.url}). You already reviewed each part.",
+                "",
+                "## Parts",
+                "",
+                *parts,
+                "",
+                "## Acceptance criteria",
+                "",
+                *criteria,
+                "",
+                f"The script checked {self._checked(context)} and these criteria with all the "
+                "parts together. It checks them again in the main branch after the merge.",
+                "",
+            ]
         )
-        # The name of the run, because the card may have had another release before.
-        branch = f"release/{context.run_id}"
-        title = f"chore: release {card.code}, {context.result('read-card')['title']}"
-        return self._open_checked(context, branch, self._repository(context)["main"], title, body)
+        title = f"feat: {context.result('read-card')['title']}"
+        return self._open_pull_request(
+            context, self._base(context), self._repository(context)["main"], title, body
+        )
 
-    def merge_release(self, context: Context) -> Outcome:
-        return self._wait_for_merge(context, context.result("release"), long_lived=True)
+    def merge_feature(self, context: Context) -> Outcome:
+        return self._wait_for_merge(context, context.result("publish-feature"), whole=True)
 
     def finish(self, context: Context) -> Outcome:
         self._move(context.card, Stage.FINISHED)
@@ -645,29 +697,14 @@ class NewFeature:
     _header = ""
     """Goes before the acceptance tests that an agent wrote."""
 
-    _source = "create-repository"
-    """The step that found the repository and its branches."""
-
     def _repository(self, context: Context) -> dict[str, Any]:
-        """Its full name and its long-lived branches."""
-        return context.result(self._source)
-
-    def _before_develop(self, results: dict[str, Any]) -> bool:
-        """A run that began when everything went to the main branch. It ends in the same way."""
-        return "develop" not in results.get(self._source, {"develop": DEVELOP})
+        """Its full name and its main branch."""
+        return context.result("create-repository")
 
     def _base(self, context: Context) -> str:
-        """Where the work starts, and where its pull requests go."""
-        repository = self._repository(context)
-        return repository.get("develop", repository["main"])
-
-    def _base_branch(self, context: Context) -> str:
-        kind = "feature" if "develop" in self._repository(context) else "chore"
-        return f"{kind}/{context.card}-base"
-
-    def _part_branch(self, context: Context, number: int) -> str:
-        kind = "feature" if "develop" in self._repository(context) else "feat"
-        return f"{kind}/{_part_card(context, number)['code'].lower()}-part-{number}"
+        """Where each part starts, and where its pull request goes."""
+        branch = _feature_branch(context.result("read-card"))
+        return branch or self._repository(context)["main"]
 
     def _tests_file(self, context: Context, number: int) -> str:
         return f"tests/acceptance/test_part_{number}.py"
@@ -737,19 +774,13 @@ class NewFeature:
         folder = context.folder("project")
         git.commit(folder, title)
         git.push(folder, branch)
-        name = self._repository(context)["name"]
-        pull = self._github.open_pull_request(name, branch, self._base(context), title, body)
-        return Done({"number": pull.number, "url": pull.url}, f"Opened {pull.url}")
+        return self._open_pull_request(context, branch, self._base(context), title, body)
 
-    def _open_checked(
+    def _open_pull_request(
         self, context: Context, branch: str, base: str, title: str, body: str
     ) -> Outcome:
-        """Take what the final check approved to another long-lived branch."""
         name = self._repository(context)["name"]
-        self._github.create_branch(name, branch, context.result("final-check")["commit"])
-        pull = self._github.open_pull_request(
-            name, branch, base, title, f"{body}\n\n{MERGE_COMMIT}\n"
-        )
+        pull = self._github.open_pull_request(name, branch, base, title, body)
         return Done({"number": pull.number, "url": pull.url}, f"Opened {pull.url}")
 
     def _wait_for_merge(
@@ -757,11 +788,11 @@ class NewFeature:
         context: Context,
         published: dict[str, Any],
         part: str | None = None,
-        long_lived: bool = False,
+        whole: bool = False,
     ) -> Outcome:
         """Only GitHub says that the user approved. Their answer just makes the script look.
 
-        `long_lived` is for a pull request between two of those branches, where no agent works.
+        `whole` is for the pull request with all the parts, where no agent works anymore.
         """
         answer = context.answer
         if answer and answer.choice == "stop":
@@ -777,31 +808,37 @@ class NewFeature:
         for code in [context.card, part]:
             if code:
                 self._move(code, Stage.WORKING if changes else Stage.WAITING)
-        return Redo(answer.note) if changes else _ask_for_review(pull, context, long_lived)
+        return Redo(answer.note) if changes else _ask_for_review(pull, context, whole)
 
     def _move(self, code: str, stage: Stage) -> None:
         board = self._board()
         board.move(board.card(code), stage)
 
 
-def build(board: Callable[[], Board], github: GitHub, project: Project) -> Workflow:
-    """Create the workflow. `board` opens the connection when a step needs it."""
-    return NewFeature(board, github, project).workflow()
+def build(
+    board: Callable[[], Board],
+    github: GitHub,
+    project: Project,
+    feature_branch: Callable[[], bool] = lambda: True,
+) -> Workflow:
+    """Create the workflow. `board` opens the connection when a step needs it.
+
+    `feature_branch` says, when a run starts, if its parts go to a branch of the feature.
+    """
+    return NewFeature(board, github, project, feature_branch).workflow()
 
 
-def main_branch(folder: Path, default: str) -> str:
-    """Where the releases go: the default branch, whatever its name is, unless it is develop."""
-    if default != DEVELOP:
-        return default
-    found = [name for name in ("main", "master") if git.has_branch(folder, name)]
-    if len(found) == 1:
-        return found[0]
-    raise FlowError(
-        "The default branch of the repository is develop, and "
-        f"{'both main and master exist' if found else 'there is no main or master'}, so the "
-        "script does not know where the releases go. On GitHub, make the branch of the releases "
-        "the default one, and try again."
-    )
+def wants_feature_branch() -> bool:
+    return config.feature_branch(config.load())
+
+
+def _feature_branch(card: dict[str, Any]) -> str | None:
+    """The branch of the feature. A run from before this choice has nothing about it."""
+    return card.get("feature_branch")
+
+
+def _base_branch(context: Context) -> str:
+    return f"chore/{context.card}-base"
 
 
 def _design(context: Context) -> str:
@@ -828,6 +865,10 @@ def _part(context: Context, number: int) -> dict[str, Any]:
 
 def _part_card(context: Context, number: int) -> dict[str, str]:
     return context.result("publish-parts")["cards"][number - 1]
+
+
+def _part_branch(context: Context, number: int) -> str:
+    return f"feat/{_part_card(context, number)['code'].lower()}-part-{number}"
 
 
 def _part_text(context: Context, number: int) -> str:
@@ -915,7 +956,7 @@ def _without_module(parts: list[dict[str, Any]], design: dict[str, Any]) -> str 
     )
 
 
-def _ask_for_review(pull: PullRequest, context: Context, long_lived: bool = False) -> Ask:
+def _ask_for_review(pull: PullRequest, context: Context, whole: bool) -> Ask:
     text = f"Review the pull request and merge it on GitHub: {pull.url}"
     if pull.state == "closed":
         text += "\nIt was closed without a merge. Reopen it on GitHub to continue."
@@ -924,9 +965,12 @@ def _ask_for_review(pull: PullRequest, context: Context, long_lived: bool = Fals
     elif context.answer and context.answer.choice == "changes":
         text += "\nTo ask for changes, say what has to change in the note."
     options = {"merged": "I merged it"}
-    if long_lived:
-        # It only has what was already reviewed, so there is nothing to ask an agent.
-        return Ask(f"{text}\n\n{MERGE_COMMIT}", options | {"stop": "End the run"})
+    if whole:
+        text += (
+            "\nIt has the whole feature, and you already reviewed each part. To change something, "
+            "send it to the same branch before the merge."
+        )
+        return Ask(text, options | {"stop": "End the run"})
     if context.rounds < context.limits.review_rounds:
         options["changes"] = "Ask for changes, described in your note"
     else:
@@ -971,4 +1015,4 @@ def _ask_for_design(proposal: dict[str, Any]) -> Ask:
     )
 
 
-WORKFLOW = build(board_factory.connect, GitHub(), PythonProject())
+WORKFLOW = build(board_factory.connect, GitHub(), PythonProject(), wants_feature_branch)

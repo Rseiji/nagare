@@ -4,7 +4,7 @@ It builds one feature in a new repository, from a card of the board to the last 
 
 ## The flow
 
-🙋 is where it stops and waits for you.
+🙋 is where it stops and waits for you. ◆ is only with [the branch of the feature](#the-branch-of-the-feature), which is on by default.
 
 ```
  Card
@@ -13,9 +13,10 @@ It builds one feature in a new repository, from a card of the board to the last 
       ↓
  Two designs ──────────── 🙋 you choose one
       ↓
- Private repository, with develop + base of the project
+ Private repository, with the branch of the feature ◆
+ + base of the project
       ↓
- Pull request of the base 🙋 you merge it in develop
+ Pull request of the base 🙋 you merge it
       ↓
  Split into parts (each one is a subtask in the board)
       ↓
@@ -27,14 +28,15 @@ It builds one feature in a new repository, from a card of the board to the last 
  │  the script checks it (up to 2 corrections) │
  │      ↓                                      │
  │  pull request ───── 🙋 you merge it         │
- │                        in develop           │
  │      ↓                                      │
  │  comment in its card, with what it used     │
  └─────────────────────────────────────────────┘
       ↓
- Final check of every criterion, in develop
+ Final check of every criterion
       ↓
- Pull request of the release ── 🙋 you merge it in main
+ One pull request with the whole feature ◆ ── 🙋 you merge it in main
+      ↓
+ The same check, in main ◆
       ↓
  Card in Done, with a comment of what everything used
 ```
@@ -49,7 +51,7 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Design | Agent | Proposes two designs and recommends one. It cannot edit files |
 | Choose the design | You | Pick one, or ask for other options |
 | Save the design | Script | Writes your choice in the card |
-| Create the repository | Script | Creates it, private, with the branch `develop`, and installs only the libraries of the design |
+| Create the repository | Script | Creates it, private, with the branch of the feature, and installs only the libraries of the design |
 | Build the base | Agent | Sets up the minimal project, without the feature |
 | Check the base | Script | Runs style, types and tests |
 | Review the base | You | The script opens the pull request, and you merge it |
@@ -59,27 +61,23 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Build a part | Another agent | Builds it, without seeing those tests |
 | Check a part | Script | Runs style, types, all the tests and the criteria |
 | Review a part | You | The script opens the pull request, and you merge it. Then it comments in the card of the part what its agents used |
-| Final check | Script | Checks what is in `develop` after the last merge |
-| Review the release | You | The script opens a pull request to `main` with what it checked, and you merge it |
+| Final check | Script | Checks all the parts together, after the last one is merged |
+| Review the feature | You | The script opens one pull request with everything, and you merge it in `main` |
+| Check the main branch | Script | Does the final check again, in `main` |
 | Finish | Script | Moves the card to Done, comments what the whole feature used and shows the summary |
 
-## The branches
+## The branch of the feature
 
-The projects follow Git Flow. This is always on.
+| `git.featureBranch` | Where the pull requests go |
+| :- | :- |
+| `true`, the default | The base and the parts go to `feature/<run>`, such as `feature/rse-30-1`. One last pull request takes the whole feature to the main branch |
+| `false` | Each one goes to the main branch |
 
-| Branch | From | Goes to | What it has |
-| :- | :- | :- | :- |
-| `main` | | | What was released |
-| `develop` | `main` | | The work that is ready for the next release |
-| `feature/<card>-base` | `develop` | `develop` | The base of the project |
-| `feature/<card>-part-<number>` | `develop` | `develop` | One part, with the card of its subtask |
-| `release/<run>` | `develop` | `main` | The release, with the exact commit of the final check |
+With it, nothing of an unfinished feature is in the main branch, and one merge brings all of it. The script creates the branch and opens the pull requests, and only you merge. You can use a squash in any of them.
 
-The script only creates `develop` when it does not exist. After that it never writes to `develop` or `main`: only you merge.
+To change something before the last merge, send it to the branch of the feature. The script checks the main branch after that merge, so your change is checked too.
 
-Merge the release with "Create a merge commit". The question and the pull request remind you. A squash or a rebase makes other commits in `main` with the same changes, and then the next release can have conflicts. In the other pull requests, a squash is fine.
-
-A run that created its repository before this change ends as it began, without `develop` and without a release.
+The choice is in [the settings](../../config/README.md). A run keeps the one it started with.
 
 ## When it does not go as planned
 
@@ -125,6 +123,8 @@ It is a comment, and not in the text of the card, because the script compares th
 
 ## Weak points
 
+- If the main branch changes during a long feature, the last pull request can have conflicts, and you solve them on GitHub. The script does not bring the changes of the main branch to the branch of the feature.
+- The problems with the other work of the main branch only appear after the last merge, when the script checks it. The CI of the project, if it has one, can find them before.
 - The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
 - A run that you end before the finish leaves no total in the card of the feature.
 - Each line is rounded to cents, and the total is their sum. It can differ by a few cents from the one in the summary.
@@ -133,12 +133,6 @@ It is a comment, and not in the text of the card, because the script compares th
 - The numbers of the levels, such as three criteria, are guesses. They were not measured yet.
 - More parts can go to the most capable model, which costs more.
 
-- There are more branches and one more merge for you to approve in each feature. In a small project, this can weigh more than it helps.
-- The script alone does not stop a push to `main` or `develop` made outside it. For that, GitHub has to protect the branches.
-- If the release is squashed, nothing goes wrong in that run. The next release can have conflicts, where later work changed the same lines. The script only asks for a merge commit, and does not check how you merged. If it happened, merge `main` into `develop` once, with a merge commit.
-- A repository can have merge commits turned off on GitHub. Then you have to turn them on before the release.
-- If you change the release branch, or solve a conflict in it, nothing checks it again, and `develop` does not get the change.
-- If you end the run at the release, the work stays in `develop`, and the card does not go to Done.
 - It only creates new repositories, and only in Python. It cannot add a second feature to a project that exists.
 - The parts are built one at a time, and each one waits for your merge.
 - Both agents of a part can read the spec in the same wrong way, and then the tests accept the mistake.

@@ -159,13 +159,12 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Code written by an agent only runs in the sandbox, also when the script checks it. The script installs the libraries, and only the ones in the approved design.
 - The script decides by what it checks itself. The agent's summary is only shown to the user.
 - The engine gives an agent the least it needs: a copy of the project, the file tools, one check command, no network and no connections. Nothing in `.git` or `.claude` may change, because it could run outside the sandbox later.
-- The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. The only exception is to create `develop` from the main branch when it does not exist, before any work, and in a project that already exists only after the user approves. Do not add an action like these without asking the user.
-- The projects that Nagare creates or changes follow Git Flow, always and without a setting: `feature/` and `fix/` from `develop`, `release/` from `develop` to the main branch, and `hotfix/` from the main branch. This is not for the repository of Nagare itself.
-- A branch is created on GitHub with `create_branch` of `github.py`, which has the check of the access rules. It leaves a branch that exists as it is.
-- A run from before Git Flow has no `develop` in the result of `create-repository` or `study`, and ends the old way. Keep this while such a run can exist.
+- The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
 - A workflow never names the service of the cards. It uses the `Board` of `workflows/engine/board.py`, and `board_factory.py` gives the one in `board.service` of the settings, which starts as Linear. A new board is one module that follows `Board`, one line in the factory, one manifest and its access in the settings. A workflow moves a card to a `Stage`, and `board.states` has the name that the board gives to it.
 - The script uses Linear through its official MCP server. The access the user gave in the browser stays in `~/.config/nagare/linear.json`, readable only by the user. Never print it, log it or pass it to an agent.
 - What a run used goes in comments of the cards, and never in their text, because the script compares that text with the approved spec. The note that the value is an estimate stays next to the number.
+- With `git.featureBranch`, the parts of a feature go to the branch `feature/<run>`, and one last pull request takes the whole feature to the main branch. The choice is saved in the result of `read-card` when the run starts. A run from before has nothing there, and its parts go to the main branch. `bugfix` has one pull request, so it does not use it.
+- A branch is created on GitHub with `create_branch` of `github.py`, which has the check of the access rules. It leaves a branch that exists as it is.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule that the installation adds to the user's settings asks for a click each time; do not remove it or add a rule that allows the command.
 - There is no `.claude` folder in this repository. What the user's `.claude` needs from Nagare comes from the installation, and works in any folder.
@@ -207,11 +206,9 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The diagrams run with the Python of the machine where the chat is. On Windows, it may not be installed.
 - The size of the text in a diagram is an estimate, so a box can be wider than its text.
 - `nagare-rules-check` depends on `/doctor prompt-audit`, which belongs to Claude Code and can change in an update. Only the user can start it.
-- Git Flow has more branches and more merges for the user to approve, which can weigh on a small project.
-- The script alone does not stop a push to `main` or `develop` made outside it. For that, GitHub has to protect the branches.
-- A release or a hotfix that is merged with a squash can give conflicts in the next release. The script asks for a merge commit, and does not check how the user merged.
 - `nagare-ai-text` is often wrong, both ways. Its result is a hint and not a proof, and must not be used to accuse anyone.
 - The signs in `nagare-ai-text` change with each new model, so the list gets old, and nothing warns about it. The ones in Portuguese were not measured.
+- If the main branch changes during a long feature, the last pull request can have conflicts. The script does not bring those changes to the branch of the feature.
 - The weak points of `add-feature` and `bugfix` are in the README of each one. The benchmark does not cover them yet.
 - The weak points of the table of agents are in `config/README.md`.
 - The weak points of the benchmark are in `benchmarks/README.md`.
@@ -238,7 +235,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - If a vague design makes the acceptance tests wrong, the corrections are spent on code that was right.
 - A change the user asks for in a pull request can go against an acceptance test. Then the check fails until the user is called.
 - The comparison of the card with the approved spec ignores punctuation, so a small edit in it may pass.
-- What the user merged is only checked as a whole at the end, in `develop`. The main branch is not checked after the release. If the check fails, the user fixes it on GitHub, because no agent works after the last merge.
+- What the user merged is only checked as a whole at the end, and in the main branch only after the last merge. If that fails, the user fixes it on GitHub, because no agent works after the last merge.
 - The run ends when the card goes to Done. Cards left for later stay open under it.
 - The script calculates the level of a part from what an agent says about it. It does not know if the answers are wrong, or if a part is too big. The user only sees it in the list or in the pull request.
 - With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.

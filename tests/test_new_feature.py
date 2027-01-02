@@ -1,9 +1,9 @@
-import subprocess
 from dataclasses import replace
 
 import pytest
 
 from benchmarks.fakes import FakeBoard, FakeGitHub
+from workflows.engine import config
 from workflows.engine.agent import AgentReply, FakeAgent, Usage
 from workflows.engine.flow import Context, FlowError, advance, answer, first_step
 from workflows.engine.state import create_run, load_run
@@ -101,11 +101,15 @@ def identity(monkeypatch):
 class Session:
     """One run of the workflow, read from the disk before each command."""
 
+    feature_branch = True
+
     def __init__(self, board, *replies, github=None, project=None):
         self.board = board
         self.github = github
         self.project = project or FakeProject()
-        self.workflow = new_feature.build(lambda: board, github, self.project)
+        self.workflow = new_feature.build(
+            lambda: board, github, self.project, lambda: self.feature_branch
+        )
         self.requests = []
         self.replies = list(replies) or [AgentReply("done", "ok", PROPOSAL)]
         self.last_step = "create-repository"
@@ -133,13 +137,8 @@ class Session:
         self.github.merge(squash)
         return self.answer("merged")
 
-    def make_old(self, step):
-        """Turn it into a run from before Git Flow, when the results had no develop."""
-        self.github._git("update-ref", "-d", "refs/heads/develop")
-        run = load_run(self.id)
-        for name in ("develop", "has_develop"):
-            run.data["results"][step].pop(name, None)
-        run.save()
+    def targets(self):
+        return [(pull["branch"], pull["base"]) for pull in self.github.pulls]
 
 
 def test_nothing_changes_before_the_spec_is_approved():
@@ -326,7 +325,7 @@ def test_the_base_goes_to_a_pull_request_and_waits_for_the_merge(start):
     data = session.run()
     assert (data["status"], data["step"]) == ("waiting", "merge-base")
     (pull,) = session.github.pulls
-    assert (pull["branch"], pull["base"]) == ("feature/rse-1-base", "develop")
+    assert pull["branch"] == "chore/rse-1-base"
     assert "Made the base." in pull["body"]
     assert session.github.files() == []
     assert session.github.files(pull["branch"]) == ["app.py", "check.py"]
@@ -383,7 +382,7 @@ def test_changes_go_to_the_same_pull_request_at_most_three_times(start):
     assert list(data["question"]["options"]) == ["merged", "stop"]
     assert "3 rounds" in data["question"]["text"]
     assert len(session.github.pulls) == 1
-    assert session.github._git("show", "feature/rse-1-base:app.py") == "x = 3"
+    assert session.github._git("show", "chore/rse-1-base:app.py") == "x = 3"
 
 
 def test_a_closed_pull_request_does_not_count_as_approved(start):
@@ -476,10 +475,10 @@ def test_the_parts_are_built_one_by_one_after_each_merge(parts):
     assert session.board.cards["RSE-2"].state == "waiting"
     assert session.board.cards["RSE-3"].state == "Backlog"
     pull = session.github.pulls[-1]
-    assert (pull["branch"], pull["title"]) == ("feature/rse-2-part-1", "feat: Conta")
-    assert pull["base"] == "develop"
+    assert (pull["branch"], pull["title"]) == ("feat/rse-2-part-1", "feat: Conta")
+    assert pull["base"] == "feature/rse-1-1"
     assert '- [x] 1. Para um arquivo com "a b", mostra 2.' in pull["body"]
-    assert "one.py" not in session.github.files("develop")
+    assert "one.py" not in session.github.files("feature/rse-1-1")
 
     data = session.answer("merged")
     assert data["step"] == "part-1-merge"
@@ -492,9 +491,8 @@ def test_the_parts_are_built_one_by_one_after_each_merge(parts):
     assert "one.py" in session.github.files(session.github.pulls[-1]["branch"])
 
     data = session.merge()
-    assert (data["status"], data["step"]) == ("waiting", "merge-release")
+    assert (data["status"], data["step"]) == ("waiting", "merge-feature")
     assert session.github.files() == []
-    assert session.board.saved.state == "waiting"
     data = session.merge()
     assert data["status"] == "done"
     assert (session.board.saved.state, session.board.cards["RSE-3"].state) == (
@@ -651,7 +649,7 @@ def test_each_card_gets_what_its_agents_used(parts):
     assert "- Models: sonnet, haiku" in body
 
     text = session.board.saved.description
-    assert session.merge()["step"] == "merge-release"
+    assert session.merge()["step"] == "merge-feature"
     assert session.merge()["status"] == "done"
     assert [code for code, _ in session.board.comments.values()] == ["RSE-2", "RSE-3", "RSE-1"]
     total = session.board.comments[session.id, "usage"][1]
@@ -667,7 +665,7 @@ def test_a_comment_that_fails_is_tried_again_and_loses_nothing(parts, monkeypatc
     session.run()
     session.merge()
     if name == "usage":
-        # The total is written at the end, after the release.
+        # The total is written at the end, after the whole feature is merged.
         session.merge()
     session.github.merge()
     comment = session.board.comment
@@ -719,7 +717,7 @@ def test_the_end_checks_what_the_user_merged(parts):
     assert (data["status"], data["step"]) == ("waiting", "final-check")
     assert "criterion 1 failed" in data["question"]["text"]
     assert session.board.saved.state != "finished"
-    assert session.answer("retry")["step"] == "merge-release"
+    assert session.answer("retry")["step"] == "merge-feature"
     assert session.merge()["status"] == "done"
     assert "Checks that failed: 1" in load_run(session.id).data["history"][-1]["summary"]
 
@@ -730,8 +728,8 @@ def test_the_end_needs_all_the_acceptance_tests(parts):
     session.github.merge()
     session.answer("merged")
     session.github.merge()
-    first = session.github._git("rev-parse", "develop~1")
-    session.github._git("update-ref", "refs/heads/develop", first)
+    first = session.github._git("rev-parse", "feature/rse-1-1~1")
+    session.github._git("update-ref", "refs/heads/feature/rse-1-1", first)
     data = session.answer("merged")
     assert data["step"] == "final-check"
     assert "test_part_2.py" in data["question"]["text"]
@@ -749,79 +747,106 @@ def test_a_run_cut_in_the_middle_of_an_agent_goes_on_to_the_end(parts):
     assert session.run()["step"] == "part-1-merge"
     session.github.merge()
     session.answer("merged")
-    assert session.merge()["step"] == "merge-release"
+    assert session.merge()["step"] == "merge-feature"
     data = session.merge()
     assert data["status"] == "done"
     assert session.github._git("show", "main:one.py") == "x = 1"
     assert "interrupted" in [entry["event"] for entry in data["history"]]
 
 
-# The branches.
+# The branch of the feature.
 
 
-@pytest.fixture
-def release(parts):
-    """A session that waits for the merge of the release."""
-    session = parts(*both_parts())
+def reaches_the_whole_feature(session):
     session.run()
     session.merge()
-    assert session.merge()["step"] == "merge-release"
-    return session
+    assert session.merge()["step"] == "merge-feature"
+    return load_run(session.id).data
 
 
-def test_the_release_has_what_was_checked_and_asks_for_a_merge_commit(release):
-    pull = release.github.pulls[-1]
-    assert (pull["branch"], pull["base"]) == ("release/rse-1-1", "main")
-    assert pull["title"] == "chore: release RSE-1, Contador"
-    question = load_run(release.id).data["question"]
-    for text in (pull["body"], question["text"]):
-        assert '"Create a merge commit", and not with a squash' in text
-    assert list(question["options"]) == ["merged", "stop"]
-    checked = load_run(release.id).data["results"]["final-check"]["commit"]
-    for branch in ("develop", "release/rse-1-1"):
-        assert release.github._git("rev-parse", branch) == checked
+def test_one_pull_request_takes_the_whole_feature_to_main(parts):
+    session = parts(*both_parts())
+    data = reaches_the_whole_feature(session)
+    branch = "feature/rse-1-1"
+    assert session.targets() == [
+        ("chore/rse-1-base", branch),
+        ("feat/rse-2-part-1", branch),
+        ("feat/rse-3-part-2", branch),
+        (branch, "main"),
+    ]
+    assert session.github.files() == []
+    pull = session.github.pulls[-1]
+    assert pull["title"] == "feat: Contador"
+    for text in ("- [RSE-2](url), Conta: url/2", "- [RSE-3](url), Avisa: url/3", "- [x] 2. Se o"):
+        assert text in pull["body"]
+    assert list(data["question"]["options"]) == ["merged", "stop"]
 
-
-def test_the_card_is_only_done_after_the_release_is_merged(release):
-    data = release.answer("merged")
-    assert (data["status"], data["step"]) == ("waiting", "merge-release")
+    data = session.answer("merged")
+    assert (data["status"], data["step"]) == ("waiting", "merge-feature")
     assert "not merged yet" in data["question"]["text"]
-    assert release.board.saved.state == "waiting"
-    assert release.merge(squash=True)["status"] == "done"
-    assert release.board.saved.state == "finished"
+    assert session.board.saved.state == "waiting"
+    data = session.merge(squash=True)
+    assert data["status"] == "done"
+    assert session.board.saved.state == "finished"
+    assert {"one.py", "two.py"} <= set(session.github.files())
 
 
-def test_what_reaches_develop_after_the_check_is_not_in_the_release(parts):
-    session = parts(*both_parts())
+def test_the_main_branch_is_checked_after_the_whole_feature(parts):
+    session = parts(*both_parts(), errors=[None, None, None, "other work broke it"])
+    reaches_the_whole_feature(session)
+    data = session.merge()
+    assert (data["status"], data["step"]) == ("waiting", "check-main")
+    assert "other work broke it" in data["question"]["text"]
+    assert session.board.saved.state != "finished"
+    assert session.answer("retry")["status"] == "done"
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_without_the_branch_each_part_goes_to_main(tmp_path, monkeypatch, old):
+    """Turned off in the settings, or in a run that started before the choice existed."""
+    monkeypatch.setattr(Session, "feature_branch", old)
+    session = Session(
+        FakeBoard(),
+        AgentReply("done", "ok", PROPOSAL),
+        writes(),
+        SPLIT,
+        *both_parts(),
+        github=FakeGitHub(tmp_path),
+    )
+    session.last_step = "approve-spec"
     session.run()
-    session.merge()
-    session.github.merge()
-    session.last_step = "release"
-    session.answer("merged")
-    checked = session.github._git("rev-parse", "develop")
-    later = session.github._git("commit-tree", "develop^{tree}", "-p", "develop", "-m", "other")
-    session.github._git("update-ref", "refs/heads/develop", later)
+    if old:
+        run = load_run(session.id)
+        del run.data["results"]["read-card"]["feature_branch"]
+        run.save()
     session.last_step = None
-    session.run()
-    assert session.github._git("rev-parse", "release/rse-1-1") == checked
-
-
-def test_an_old_run_ends_the_old_way(start):
-    """It was created before `develop`, and everything still goes to the main branch."""
-    session = start(writes(), SPLIT, *both_parts())
-    session.make_old("create-repository")
-    project = load_run(session.id).path / "work" / "project"
-    git = ["git", "-C", str(project), "branch", "-m", "feature/rse-1-base", "chore/rse-1-base"]
-    subprocess.run(git, check=True)
-    session.last_step = None
-    assert session.run()["step"] == "merge-base"
+    assert "feature/" not in session.run()["question"]["text"]
+    session.answer("approve")
+    session.answer("1")
     session.merge()
     session.merge()
     assert session.merge()["status"] == "done"
-    assert [(pull["branch"], pull["base"]) for pull in session.github.pulls] == [
+    assert session.targets() == [
         ("chore/rse-1-base", "main"),
         ("feat/rse-2-part-1", "main"),
         ("feat/rse-3-part-2", "main"),
     ]
-    assert not session.github._git("branch", "--list", "develop", "release/*")
-    assert "two.py" in session.github.files()
+    assert not session.github._git("branch", "--list", "feature/*")
+
+
+def test_a_run_keeps_the_choice_it_started_with(tmp_path):
+    session = Session(FakeBoard(), github=FakeGitHub(tmp_path))
+    assert "feature/rse-1-1" in session.run()["question"]["text"]
+    session.feature_branch = False
+    session.last_step = "base"
+    session.answer("approve")
+    session.answer("1")
+    assert session.github._git("branch", "--list", "feature/*").strip() == "feature/rse-1-1"
+
+
+def test_the_choice_comes_from_the_settings_of_the_user():
+    assert new_feature.wants_feature_branch()
+    path = config.user_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"schemaVersion": 1, "git": {"featureBranch": false}}')
+    assert not new_feature.wants_feature_branch()

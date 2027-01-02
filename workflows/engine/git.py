@@ -67,11 +67,6 @@ def open_base(folder: Path, base: str) -> None:
     _git(folder, "switch", "--quiet", "--discard-changes", "--detach", f"origin/{base}")
 
 
-def has_branch(folder: Path, branch: str) -> bool:
-    """Whether GitHub had this branch the last time the copy looked."""
-    return _exists(folder, f"refs/remotes/origin/{branch}")
-
-
 def commit(folder: Path, message: str) -> bool:
     """Commit everything that changed. Return False if nothing did."""
     _check_branch(_git(folder, "branch", "--show-current"))

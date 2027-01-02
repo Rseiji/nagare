@@ -6,7 +6,7 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
 
 ## The flow
 
-🙋 is where it stops and waits for you. ★ is what `new-feature` does not have.
+🙋 is where it stops and waits for you. ★ is what `new-feature` does not have. ◆ is only with [the branch of the feature](../new_feature/README.md#the-branch-of-the-feature), which is on by default.
 
 ```
  Card
@@ -17,10 +17,10 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
       ↓
  Spec + how it will be checked ─ 🙋 you approve both
       ↓
- Create develop, if there is none ★
-      ↓
  Two designs, made by an agent
  that read the code ★ ────────── 🙋 you choose one
+      ↓
+ Create the branch of the feature ◆
       ↓
  Split into parts (each one is a subtask in the board)
       ↓
@@ -36,30 +36,20 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
  │  (up to 2 corrections)                          │
  │      ↓                                          │
  │  pull request ──────── 🙋 you merge it          │
- │                           in develop            │
  │      ↓                                          │
  │  comment in its card, with what it used         │
  └─────────────────────────────────────────────────┘
       ↓
  Final check of every criterion and every old test
       ↓
- Pull request of the release ─── 🙋 you merge it in main
+ One pull request with the whole feature ◆ ── 🙋 you merge it in main
+      ↓
+ The same check, in main ◆
       ↓
  Card in Done, with a comment of what everything used
 ```
 
-There is no base and no new repository. The first pull request already has a part of the feature.
-
-## The branches
-
-They are the ones of [`new-feature`](../new_feature/README.md#the-branches), without the base.
-
-- **The project has `develop`:** the script uses it, and studies what is in it.
-- **It does not:** the question about the spec says so, and the script creates `develop` from the default branch only after you approve.
-- **The default branch has another name,** such as `master`: it takes the place of `main`.
-- **`develop` is the default branch:** the releases go to `main` or `master`. If both exist, or none, the script stops. Make the branch of the releases the default one on GitHub, and try again.
-
-A run that studied the project before this change ends as it began, without `develop` and without a release.
+The main branch is the default one of the project, whatever its name is. There is no base and no new repository. The first pull request already has a part of the feature.
 
 ## How it finds the check
 
@@ -93,10 +83,9 @@ The script refuses a project that is not in Python, that is archived, where you 
 
 ## Weak points
 
-- The weak points of the [branches](../new_feature/README.md#weak-points) are the same: more merges, no protection against a push made outside the script, and conflicts after a release that was squashed.
-- A `develop` that nobody used for a long time is still used, without a warning. The work would start from old code, and the release could have conflicts.
-- The release takes everything that is in `develop`, also work of other people that was not released yet.
-- The CI of the project, or what publishes it, may only look at the main branch. Then it does not run for the parts.
+- If the main branch changes during a long feature, the last pull request can have conflicts, and you solve them on GitHub. The script does not bring the changes of the main branch to the branch of the feature.
+- The problems with the other work of the main branch only appear after the last merge, when the script checks it. The CI of the project, if it has one, can find them before.
+- The CI of the project may only run in pull requests to the main branch. Then it runs for the whole feature, and not for each part.
 - The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
 - It is only as safe as the old tests. In a project with few tests, the feature can break something and nobody notices.
 - The check has no network and no database, so the old tests that need them are left out.

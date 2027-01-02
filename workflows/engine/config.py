@@ -110,6 +110,11 @@ def limits(data: dict[str, Any] | None = None) -> Limits:
     )
 
 
+def feature_branch(data: dict[str, Any]) -> bool:
+    """Whether a feature has its own branch, which gathers the pull requests of its parts."""
+    return data["git"]["featureBranch"]
+
+
 def rows(data: dict[str, Any]) -> list[tuple[str, str, bool]]:
     """Every setting to show to the user: its place, its value and if it is not the default."""
     defaults = dict(_leaves(read(DEFAULTS), ""))
