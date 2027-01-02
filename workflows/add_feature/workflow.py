@@ -25,7 +25,7 @@ from workflows.engine.flow import (
 )
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
 from workflows.engine.github import GitHub
-from workflows.new_feature import spec
+from workflows.new_feature import levels, spec
 from workflows.new_feature.workflow import NewFeature, skill
 
 MAX_DIFF = 6000
@@ -113,6 +113,19 @@ class AddFeature(NewFeature):
 
     def _show_base(self, context: Context) -> None:
         git.open_base(context.folder("project"), self._repository(context)["main"])
+
+    def _risks(self, context: Context, part: dict[str, Any]) -> list[str]:
+        folder, facts = context.folder("project"), self._facts(context)
+        found = []
+        if facts["tests"] == "0" or not any(line[0] == "pytest" for line in facts["commands"]):
+            found.append("no old test passes")
+        names = sorted({levels.clean(name) for name in part["modules"]} - {"", ".", "/"})
+        found += [
+            f"changes {name}"
+            for name in names
+            if needs_approval(name, "M" if (folder / name).is_file() else "A")
+        ]
+        return found
 
     def _prepare_part(self, context: Context) -> dict[str, Any]:
         """The libraries go in the first part. Later ones find them already there."""

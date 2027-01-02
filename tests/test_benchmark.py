@@ -6,7 +6,7 @@ import pytest
 
 from benchmarks import exam, runner
 from scripts import nagare
-from tests.test_new_feature import PROPOSAL, FakeProject
+from tests.test_new_feature import NO, PROPOSAL, FakeProject
 from workflows.engine.agent import AgentPaused, AgentReply, FakeAgent
 
 EASY = next(project for project in runner.projects() if project.name == "calculadora")
@@ -45,8 +45,8 @@ def work(request):
     if request.step == "design":
         return AgentReply("done", "ok", {**PROPOSAL, "recommended": 2})
     if request.step == "split":
-        part = {"title": "Tudo", "description": "Tudo.", "level": "simple", "reason": "Pequeno."}
-        return AgentReply("done", "ok", {"parts": [{**part, "criteria": list(range(1, 8))}]})
+        part = {"title": "Tudo", "description": "Tudo.", "modules": ["app.py"], "reason": "Um."}
+        return AgentReply("done", "ok", {"parts": [{**part, **NO, "criteria": list(range(1, 8))}]})
     if request.step.endswith("-tests"):
         folder = request.workspace / "tests" / "acceptance"
         folder.mkdir(parents=True, exist_ok=True)

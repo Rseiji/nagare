@@ -21,11 +21,13 @@ Split the feature into parts. Each one becomes a pull request that a person revi
 - **title:** a short sentence that says what will work after it.
 - **description:** what to build, in which modules, and what is left for later parts. Another agent implements it and sees only this text, the spec and the design.
 - **criteria:** the numbers of the acceptance criteria that this part completes. Every criterion of the spec must be in exactly one part: the one in which it starts to hold in full. Every part completes at least one.
-- **level:** which model does the work.
-  - `simple`: one module, a clear path and no decision to make.
-  - `medium`: more than one module, or cases that need care. Use it when in doubt.
-  - `complex`: concurrency, a difficult algorithm, security, or a mistake that would be hard to notice.
-- **reason:** why this level, in one sentence.
+- **modules:** the files or packages that this part creates or changes, with the names of the design. Every module of the design must be in at least one part. Leave out new files of tests and documents, such as the `README.md`. Put an old test or a setting here if the part has to change it.
+- **Questions:** answer yes or no for this part, and not for the whole feature. The script uses the answers to choose who builds it, so do not say yes only to be safe.
+  - `hard_algorithm`: it needs an algorithm that is easy to get wrong, such as a parser, a schedule or a search. A loop, a sum or a sort is not one.
+  - `concurrency`: two things can happen at the same time and touch the same data.
+  - `security`: it deals with passwords, keys, permissions, or runs a command or a path that came from outside.
+  - `user_data`: it can damage data that the user had before this feature, such as converting a file to another format or deleting old records. Data that the feature itself creates and manages does not count: a new task list that removes its own tasks is a no.
+- **reason:** one sentence that explains the answers, above all each yes.
 
 Write in the language of the spec, in short sentences.
 

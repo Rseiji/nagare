@@ -25,8 +25,7 @@ from workflows.engine.flow import (
 )
 from workflows.engine.github import CREATES, GitHub, PullRequest
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
-from workflows.engine.roster import LEVELS
-from workflows.new_feature import spec
+from workflows.new_feature import levels, spec
 from workflows.new_feature.python_project import PythonProject, bad_library
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,10 +79,15 @@ SPLIT_SCHEMA = {
                     "title": _TEXT,
                     "description": _TEXT,
                     "criteria": {"type": "array", "minItems": 1, "items": {"type": "integer"}},
-                    "level": {"enum": list(LEVELS)},
+                    "modules": {"type": "array", "minItems": 1, "items": _TEXT},
+                    **{name: {"type": "boolean"} for name in levels.QUESTIONS},
                     "reason": _TEXT,
                 },
-                "required": ["title", "description", "criteria", "level", "reason"],
+                "required": [
+                    *("title", "description", "criteria", "modules"),
+                    *levels.QUESTIONS,
+                    "reason",
+                ],
             },
         }
     },
@@ -406,14 +410,20 @@ class NewFeature:
             return reply
         parts = reply.data["parts"]
         error = _wrong_split(parts, len(spec.parse(context.spec).criteria))
+        error = error or _without_module(parts, context.result("choose-design"))
         if error:
             return Failed(error)
-        lines = [
-            f"{number}. {part['title']} ({part['level']}, {model})"
-            for number, part in enumerate(parts, start=1)
-            for model in [context.agent_for("build", part["level"]).model]
-        ]
-        return Done({"parts": parts}, "The parts:\n      " + "\n      ".join(lines))
+        lines, leveled = [], []
+        for number, part in enumerate(parts, start=1):
+            level, why = levels.classify(part, self._risks(context, part))
+            leveled.append({**part, "level": level, "reason": f"{why}. {part['reason']}"})
+            model = context.agent_for("build", level).model
+            lines.append(f"{number}. {part['title']} ({level}, {model}): {why}")
+        return Done({"parts": leveled}, "The parts:\n      " + "\n      ".join(lines))
+
+    def _risks(self, context: Context, part: dict[str, Any]) -> list[str]:
+        """What the script can see by itself that makes a part risky."""
+        return []
 
     def _show_base(self, context: Context) -> None:
         self._start_branch(context, _base_branch(context))
@@ -789,6 +799,18 @@ def _wrong_split(parts: list[dict[str, Any]], total: int) -> str | None:
     return (
         f"Each criterion, from 1 to {total}, must be in exactly one part, and each part needs "
         f"at least one. The parts have: {[part['criteria'] for part in parts]}."
+    )
+
+
+def _without_module(parts: list[dict[str, Any]], design: dict[str, Any]) -> str | None:
+    """A module of the design that is in no part was forgotten, or has another name there."""
+    planned = levels.modules({"modules": [item["name"] for item in design["modules"]]})
+    missing = sorted(planned - {name for part in parts for name in levels.modules(part)})
+    if not missing:
+        return None
+    return (
+        f"These modules of the design are in no part: {', '.join(missing)}. "
+        "Put each one in the parts that create or change it, with the same name."
     )
 
 

@@ -37,7 +37,7 @@ The script only looks up the table. No agent chooses a model. You can create an 
 | `reproduce` | Writes a test that shows a bug |
 | `fix` | Finds the cause of a bug and fixes it |
 
-The levels are `simple`, `medium` and `complex`. Each part gets one when the feature is split.
+The levels are `simple`, `medium` and `complex`. The script gives one to each part when the feature is split. See [how](../workflows/new_feature/README.md#the-level-of-a-part).
 
 ## When something is wrong
 
@@ -49,7 +49,7 @@ The isolation, the tools, the network, and your approvals of the spec, the desig
 
 ## Weak points
 
-- The level of a part still comes from the agent that splits the feature. In the runs saved so far, it was always `medium`.
+- The level of a part depends on what an agent answers about it, and on limits that were not measured yet.
 - The script does not know if the `stronger` agent is really more capable. It trusts the file.
 - A name such as `opus` points to the newest model. Results of different months may not be comparable.
 - The model written in the card of a part is the one of that moment. It does not change if you change the file later.

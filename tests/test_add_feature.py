@@ -6,6 +6,7 @@ import pytest
 
 from benchmarks.fakes import FakeBoard, FakeGitHub
 from tests.test_new_feature import (
+    PARTS,
     PROPOSAL,
     SPEC,
     SPLIT,
@@ -278,3 +279,25 @@ def test_no_step_creates_anything_twice_after_a_crash(start):
         assert load_run(session.id).data["status"] != "error", load_run(session.id).data["message"]
     assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 2
     assert len(session.board.cards) == 3
+
+
+@pytest.mark.parametrize(
+    ("tests", "files", "level"),
+    [
+        ("12", ["app.py"], "simple"),
+        ("12", ["app.py", "tests/test_new.py"], "simple"),
+        ("12", ["app.py", "tests/test_app.py"], "medium"),
+        ("12", ["app.py", "pyproject.toml"], "complex"),
+        ("0", ["app.py"], "medium"),
+    ],
+)
+def test_what_protects_the_project_raises_the_level(start, tests, files, level):
+    class Project(FakeExisting):
+        def study(self, folder, acceptance):
+            return {**super().study(folder, acceptance), "tests": tests}
+
+    session = start(*part(1, "one.py"), project=Project())
+    parts = [{**PARTS[0], "modules": files}, PARTS[1]]
+    session.replies[1] = AgentReply("done", "ok", {"parts": parts})
+    data = session.to_the_parts()
+    assert data["results"]["split"]["parts"][0]["level"] == level

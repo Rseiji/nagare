@@ -72,6 +72,7 @@ nagare/
         ├── README.md         how it works, with a drawing of the flow
         ├── workflow.py       the steps of a new feature in a new repository
         ├── python_project.py the Python project it creates, and its check
+        ├── levels.py         how hard a part is, which decides its agent
         └── spec.py           format of the spec and of the card
 ```
 
@@ -222,7 +223,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The comparison of the card with the approved spec ignores punctuation, so a small edit in it may pass.
 - What the user merged is only checked as a whole at the end. If that fails, the user fixes it on GitHub, because no agent works after the last merge.
 - The run ends when the card goes to Done. Cards left for later stay open under it.
-- The script does not know if a part is too big or has the wrong level. The user only sees it in the list or in the pull request.
+- The script calculates the level of a part from what an agent says about it. It does not know if the answers are wrong, or if a part is too big. The user only sees it in the list or in the pull request.
 - With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.
 - What a used-up subscription looks like was inferred from the format of its events. It has not been seen in a real run.
 - A call that passes the time limit records no usage, so the spending total is lower than the real one.
