@@ -71,7 +71,14 @@ class Stop:
     reason: str
 
 
-Outcome = Done | Ask | Failed | Pause | Stop
+@dataclass(frozen=True)
+class Redo:
+    """The user wants the earlier step done again. It does not use a correction."""
+
+    request: str
+
+
+Outcome = Done | Ask | Failed | Redo | Pause | Stop
 
 
 @dataclass(frozen=True)
@@ -87,6 +94,21 @@ class Context:
         self._run = run
         self._step = step
         self._agent = agent
+
+    @property
+    def card(self) -> str:
+        return self._run.data["card"]
+
+    @property
+    def repository(self) -> str:
+        """The name the user approved for the new repository."""
+        return self._run.data["repository"]
+
+    def folder(self, name: str) -> Path:
+        """A folder of this run where an agent can work."""
+        path = self._run.path / "work" / name
+        path.mkdir(parents=True, exist_ok=True)
+        return path
 
     @property
     def spec(self) -> str:
@@ -180,6 +202,8 @@ class Workflow:
     name: str
     steps: Callable[[dict[str, Any]], list[Step]]
     """Receives the results so far, so a step can define the ones after it."""
+    check: Callable[[str, str | None], None] = lambda spec, repository: None
+    """Refuses a spec or a repository name before the run exists."""
 
 
 @dataclass(frozen=True)
@@ -288,6 +312,9 @@ def _apply(run: Run, workflow: Workflow, steps: list[Step], step: Step, outcome:
             _ask(run, step, "step", outcome.question, outcome.options)
         case Stop():
             _stop(run, outcome.reason)
+        case Redo():
+            run.log("redone", step=step.name, request=outcome.request)
+            _go_back(run, steps, step, count=0, feedback=outcome.request)
         case Failed():
             run.log("failed", step=step.name, error=outcome.error)
             used = data["corrections"].get(step.corrected_by, {}).get("count", 0)

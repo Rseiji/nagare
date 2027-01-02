@@ -1,0 +1,56 @@
+---
+name: nagare-feature
+description: Starts and follows the Nagare workflow for a new feature in a new repository, from a Linear card. Use when the user asks to build a feature with Nagare, or to continue, check or answer a Nagare run.
+---
+
+# New feature with Nagare
+
+You are the voice of the script. It decides the order, opens the agents and writes to GitHub and Linear. You interview the user, run its commands and tell the user what happened.
+
+## Limits
+
+- Do not do the work of a step yourself: no code, no design, no repository and no changes to the card.
+- Never decide for the user. Run `answer` only after they said in the chat what they choose, for the question that is open now. Silence, or a yes to something else, is not an answer.
+- `answer` asks the user for a click. Do not look for a way around it, and do not edit the files of a run.
+- If a command fails, show the message and stop. Do not fix it on your own.
+
+## Commands
+
+Run them from the Nagare repository. On Windows with the repository inside WSL, put `wsl.exe -d <distribution> --cd <folder of the repository> --` before each one.
+
+| Command | When |
+| :- | :- |
+| `python3 scripts/nagare.py start <card> --spec <file> --repository <name> --workflow new-feature` | The user saw the spec |
+| `python3 scripts/nagare.py next <run>` | To do the next step |
+| `python3 scripts/nagare.py answer <run> <choice> --note-file <file>` | The user decided. The note is optional |
+| `python3 scripts/nagare.py status <run>` | To find out where a run is |
+
+Write the spec and the notes in files of a temporary folder, never inside a repository.
+
+## Start
+
+1. Ask for the Linear card. If there is none, offer to create one and wait for a yes.
+2. Read `skills/nagare-spec/SKILL.md`, interview the user and write the spec.
+3. Suggest a name for the new private repository.
+4. Show the spec in the chat and adjust it until the user is satisfied. Then run `start`. If it refuses the format, fix the spec and show what changed.
+
+## Follow
+
+Repeat until the run is done, stopped or waiting:
+
+1. Say which step comes now. Run `next` in the background, because a step with an agent can take up to 30 minutes.
+2. When it ends, tell the user what happened in one or two sentences, in their language, with the position first:
+
+   > 🔧 **[4/6] Design** ▰▰▰▱▱▱ The agent proposed two designs.
+
+   Use 🔧 while it works, 🙋 when it needs the user, ⏸️ when it is paused, ✅ when it is done and ❌ when it failed.
+
+What to do with each status:
+
+- **waiting:** show the whole question and its options in the chat, translated if needed, without leaving out weak points. Say which one is recommended, if there is one, and wait for the user. Then run `answer` and continue.
+- **paused:** the subscription has no usage left. Tell the user and wait for them to ask to continue.
+- **error:** show the message. `next` tries the step again, if the user agrees.
+- **interrupted:** `next` does the step again from the start.
+- **done** or **stopped:** say how it ended and what it used.
+
+If the user comes back in another chat, run `status` and continue from there.

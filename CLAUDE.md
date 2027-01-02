@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
 
-The project is in early development. The engine in `workflows/engine/` can open Claude Code and has the actions for git, GitHub and Linear, but no real workflow uses them yet. Run these checks before you call a change done; GitHub runs the same ones:
+The project is in early development. The `new-feature` workflow goes from the spec to the chosen design. It does not create the repository or write code yet. Run these checks before you call a change done; GitHub runs the same ones:
 
 ```bash
 uv run ruff format --check .
@@ -28,6 +28,7 @@ Implementation order: first the workflow for a new feature in a new repository, 
 nagare/
 ├── CLAUDE.md                 instructions for agents (this file)
 ├── README.md                 introduction for people
+├── .claude/                  makes the chat skill visible here, and asks for a click on `answer`
 ├── .github/workflows/        lint and tests on GitHub
 ├── config/                   example of the hooks generated for each agent tool
 ├── docs/
@@ -37,10 +38,13 @@ nagare/
 │   └── integrations/         one manifest per service, such as linear.json
 ├── scripts/
 │   └── nagare.py             the command: start, next, run, answer and status
-├── tests/                    tests of the engine and of the command
+├── skills/                   how the chat and the agents do each step
+├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
     ├── engine/               steps, limits, saved state, agent, git, GitHub and Linear
-    └── example.py            small flow with a fake agent
+    ├── example.py            small flow with a fake agent
+    ├── new_feature.py        the steps of a new feature in a new repository
+    └── spec.py               format of the spec and of the card
 ```
 
 Planned, not created yet. Create a folder only when its first real file exists:
@@ -48,7 +52,6 @@ Planned, not created yet. Create a folder only when its first real file exists:
 | Folder | Purpose |
 | :- | :- |
 | `adapters/` | One adapter per agent tool, in Python. Writes the hooks in that tool's format |
-| `skills/` | How an agent does each step well |
 | `agents/` | One Markdown file per agent role |
 | `instructions/` | Universal rules, copied to the user's machine |
 
@@ -87,12 +90,16 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
 - The Linear key stays in `~/.config/nagare/linear.key`, readable only by the user. Never print it, log it or pass it to an agent.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
-- Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval.
+- Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule in `.claude/settings.json` asks for a click each time; do not remove it or add a rule that allows the command.
 
 ## Known weak points
 
-- Nothing enforces yet that the user is the one behind `nagare answer`. The chat skill and its permission rule come in a later stage.
+- The click on `nagare answer` depends on a rule that matches the text of the command, and only in a chat opened in this repository. An agent that wrote the command in another way, or edited the saved run, would get around it.
 - The fake agent proves the engine, not the quality of the skills.
+- The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.
+- The sections of a spec are recognized by their order. Swapped sections pass the check.
+- The script replaces the text of the card. It keeps what was there when the run started, but an edit made during the run is lost.
+- Two designs can still be almost the same. Only the user can tell.
 - The actions that write to Linear were only tested against a small fake server. Their queries follow its public schema. The ones for GitHub were also run by hand on a real private repository.
 - The script uses the user's whole `gh` login, so its limits exist only in this code.
 - A repository is recognized as ours by its description. If the user edits it before the run saves the step, the script stops as if the name were taken.

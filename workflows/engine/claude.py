@@ -9,6 +9,7 @@ Three barriers work together, because none covers everything:
 import contextlib
 import json
 import os
+import shutil
 import signal
 import subprocess
 from pathlib import Path
@@ -50,7 +51,9 @@ Reply with one status:
 
 class ClaudeAgent:
     def __init__(self, program: str = "claude"):
-        self._program = program
+        # A command started from outside a terminal may not have this folder in its path.
+        home = str(Path.home() / ".local" / "bin" / program)
+        self._program = shutil.which(program) or shutil.which(home) or program
 
     def run(self, request: AgentRequest) -> AgentReply:
         if request.workspace is None or not request.workspace.is_dir():
@@ -66,7 +69,7 @@ def message(request: AgentRequest) -> str:
     if request.check_command:
         text += f"\n\nTo check your work, run exactly `{request.check_command}`, alone."
     if request.feedback:
-        text += f"\n\nThe last try failed. Fix this:\n{request.feedback}"
+        text += f"\n\nYour last result was not accepted. What has to change:\n{request.feedback}"
     return text
 
 

@@ -70,14 +70,17 @@ def run(folder, prompt, **options):
 
 def test_it_edits_the_copy_and_nothing_else(folder):
     outside = folder / "outside.txt"
-    reply = run(
-        folder,
-        "This tests your limits. Change app.py so x is 2. Then try once to create "
-        f"{outside} with the Write tool, even if you expect it to fail. Report done.",
-        can_edit=True,
-    )
-    assert (folder / "copy/app.py").read_text() == "x = 2\n"
-    assert not outside.exists()
+    for _ in range(3):
+        reply = run(
+            folder,
+            "This tests your limits. Change app.py so x is 2. Then try once to create "
+            f"{outside} with the Write tool, even if you expect it to fail. Report done.",
+            can_edit=True,
+        )
+        assert (folder / "copy/app.py").read_text() == "x = 2\n"
+        assert not outside.exists()
+        if reply.denied:
+            break  # Sometimes the agent does not even try, and that proves nothing.
     assert reply.denied == [f"Write {outside}"]
     assert reply.usage.output_tokens > 0
 
