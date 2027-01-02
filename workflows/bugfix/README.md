@@ -6,7 +6,7 @@ It studies the project and protects its old tests in the same way as [`add-featu
 
 ## The flow
 
-🙋 is where it stops and waits for you.
+🙋 is where it stops and waits for you. 🔍 is where [another agent looks for mistakes](../new_feature/README.md#the-verification-of-the-documents), with a copy of the project, and it can also stop there to ask you.
 
 ```
  Card
@@ -14,7 +14,8 @@ It studies the project and protects its old tests in the same way as [`add-featu
  Study the project
    installs it and finds which checks pass today
       ↓
- Bug report ───────────────────── 🙋 you approve it
+ Bug report ── 🔍 the chat corrects it
+      ↓ ───────────────────────── 🙋 you approve it
       ↓
  An agent writes a test that shows the bug
       ↓
@@ -47,6 +48,7 @@ There is one pull request, to the main branch, without designs and without parts
 | Step | Who | What happens |
 | :- | :- | :- |
 | Study the project | Script | Copies it, installs it and finds how to check it |
+| Verify the report | Agent | Looks for mistakes in it, also in what it says about the code. The chat corrects them |
 | Approve the report | You | Nothing is written anywhere before this |
 | Reproduce the bug | Agent | Writes one file of tests. Anything else it changes is thrown away |
 | | Script | Runs the tests twice. At least one has to fail, always the same ones |
@@ -64,6 +66,7 @@ It has five sections, and the script refuses it if one is missing: what happens,
 
 ## Weak points
 
+- The weak points of [the verification](../new_feature/README.md#weak-points) are the same. It reads the report, and does not try to reproduce the bug.
 - The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
 - A run that ends before the finish, also when the bug cannot be reproduced, leaves no comment of what it used.
 - A bug that needs the network, a database, another system or another version of Python may not appear here. Then the run ends without a fix.

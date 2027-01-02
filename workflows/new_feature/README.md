@@ -4,21 +4,24 @@ It builds one feature in a new repository, from a card of the board to the last 
 
 ## The flow
 
-🙋 is where it stops and waits for you. 🔀 is where the script merges, or you with `git.mergeParts` off. ◆ is only with [the branch of the feature](#the-branch-of-the-feature), which is on by default.
+🙋 is where it stops and waits for you. 🔍 is where [another agent looks for mistakes](#the-verification-of-the-documents), and it can also stop there to ask you. 🔀 is where the script merges, or you with `git.mergeParts` off. ◆ is only with [the branch of the feature](#the-branch-of-the-feature), which is on by default.
 
 ```
  Card
       ↓
- Spec ─────────────────── 🙋 you approve it
-      ↓
- Two designs ──────────── 🙋 you choose one
+ Spec ── 🔍 the chat corrects it
+      ↓ ───────────────── 🙋 you approve it
+ Two designs ── 🔍 their author corrects them
+      ↓ ───────────────── 🙋 you choose one
       ↓
  Private repository, with the branch of the feature ◆
  + base of the project
       ↓
  Pull request of the base 🔀
       ↓
- Split into parts (each one is a subtask in the board)
+ Split into parts ── 🔍 its author corrects it
+      ↓
+ Each part becomes a subtask in the board
       ↓
  ┌─ For each part, one at a time ──────────────┐
  │  an agent writes the tests                  │
@@ -46,9 +49,11 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Step | Who | What happens |
 | :- | :- | :- |
 | Read the card | Script | Keeps the title and the original request |
+| Verify the spec | Agent | Looks for mistakes in it, before you read it. The chat corrects them |
 | Approve the spec | You | Nothing is written anywhere before this |
 | Save the spec | Script | Writes the approved spec in the card |
 | Design | Agent | Proposes two designs and recommends one. It cannot edit files |
+| Verify the design | Another agent | Looks for mistakes in both designs. Who wrote them corrects them |
 | Choose the design | You | Pick one, or ask for other options |
 | Save the design | Script | Writes your choice in the card |
 | Create the repository | Script | Creates it, private, with the branch of the feature, and installs only the libraries of the design |
@@ -56,6 +61,7 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Check the base | Script | Runs style, types and tests |
 | Merge the base | Script | Opens the pull request and merges it in the branch of the feature |
 | Split the feature | Agent | Gives every criterion to exactly one part, and says what each part touches. The script gives the level |
+| Verify the split | Another agent | Looks for mistakes in the parts. Who split the feature corrects them |
 | Save the parts | Script | Creates a subtask in the board for each part |
 | Tests of a part | Agent | Writes at least one test for each criterion of the part |
 | Build a part | Another agent | Builds it, without seeing those tests |
@@ -65,6 +71,24 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Review the feature | You | The script opens one pull request with everything. You review it, ask for changes or merge it in `main` |
 | Check the main branch | Script | Does the final check again, in `main` |
 | Finish | Script | Moves the card to Done, comments what the whole feature used and shows the summary |
+
+## The verification of the documents
+
+An agent that did not write the document looks for mistakes in it, in a new call and with another model than the author. It only reads. The script checks the format first, which is free, and then decides what to do with each problem:
+
+| Problem | What happens |
+| :- | :- |
+| `grave` | The document goes back to its author, with the last version and the list. The author corrects each problem or says why it is not one, and another call reads everything again |
+| Your decision | The flow stops and asks you all of them at once, before any correction. It does not use up a correction. What you answer goes to the card and to every later agent |
+| Warning | The flow goes on, and you see it |
+
+- **Who corrects:** an agent corrects the designs and the parts. The chat corrects the spec, and sends it with `nagare revise`.
+- **The limit:** two corrections, apart from the ones of the format. The second one uses a more capable model. If something grave is left, you choose: one more correction, continue with the problem, or end the run. What you accept is written in the card. Before the limit, you cannot skip a problem.
+- **Decisions:** each document stops for them at most twice. After that, they join the last question.
+- **A change during the work:** if you accept something beyond the spec, it is verified too, before it goes to the card and to new tests. If it has a problem, you write it again, accept it anyway or give it up.
+- **The lock:** the script keeps the fingerprint of each text that passed. It creates the repository, the cards and the parts only from that text.
+
+There is no setting to turn it off. A run that started before this existed ends without it.
 
 ## The branch of the feature
 
@@ -90,7 +114,8 @@ Both choices are in [the settings](../../config/README.md). A run keeps the ones
 
 - **A check fails:** the agent that did the work gets the error and corrects it, twice by default. The second time uses a more capable model. Then the flow stops and calls you.
 - **An agent is stuck:** it says why, and you answer with a note or end the run.
-- **The work goes beyond the spec:** you include it, ignore it or leave it for later, in a new card.
+- **The work goes beyond the spec:** you include it, ignore it or leave it for later, in a new card. What you include is verified first.
+- **The reviewer cannot finish:** the step ends with an error, and nothing is approved. Run it again.
 - **You want changes in a pull request:** up to three rounds in each one, by default.
 - **The card changed in the board after you approved it:** the script asks before the next part. The agents only follow what you approved.
 - **Something interrupts it:** the run is saved, and continues from the step it was in.
@@ -130,6 +155,10 @@ It is a comment, and not in the text of the card, because the script compares th
 
 ## Weak points
 
+- The verification costs time and money in every feature, and can ask you more questions.
+- The reviewer can be wrong. It can miss a mistake, or block a good document. In [our measure](../../benchmarks/documents/README.md), it did this to 2 of 20 good ones.
+- In a correction, the reviewer also reads why the author disagreed. A wrong reason that sounds right can convince it.
+- Nobody checks that the chat wrote your answers in the spec as you said them. You see the spec again when you approve it.
 - With `git.mergeParts`, you only see the code at the end. A mistake in an early part is found after the others were built on it, and the last pull request is bigger to review.
 - The changes you ask for at the end go to the agent of the last part, which knows less about the others.
 - The script does not wait for the CI of the project before it merges a part.
@@ -157,8 +186,9 @@ The complete list is in [CLAUDE.md](../../CLAUDE.md).
 - `workflow.py`: the steps and their order.
 - `levels.py`: the level of a part, and why.
 - `spec.py`: the format of the spec and of the card.
+- [`review.py`](../engine/review.py), in the engine: the loop between the author and the reviewer, and the lock.
 - `usage.py`: the comments with what the agents used.
 - `python_project.py`: the project it creates, and its check.
-- [`skills/`](../../skills): the instructions of each agent, in the folders `nagare-design`, `nagare-base`, `nagare-split`, `nagare-acceptance` and `nagare-implement`.
+- [`skills/`](../../skills): the instructions of each agent, in the folders `nagare-design`, `nagare-verify`, `nagare-base`, `nagare-split`, `nagare-acceptance` and `nagare-implement`.
 
 When you change a step in `workflow.py`, update the drawing and the tables here. To run it, see [the commands](../../README.md#the-commands).

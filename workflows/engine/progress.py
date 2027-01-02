@@ -65,6 +65,11 @@ def ended(run: Run, workflow: Workflow, title: str, before: int) -> list[str]:
             case "redone":
                 target = flow.position(run, workflow).step.title
                 lines.append(f"{AGAIN} {title}: back to '{target}', as you asked")
+                if entry.get("summary"):
+                    lines.append(entry["summary"])
+            case "returned":
+                target = flow.position(run, workflow).step.title
+                lines.append(f"{AGAIN} {title}: back to '{target}', because {entry['reason']}")
             case "finished":
                 summary = entry.get("summary")
                 lines.append(f"{STATES['done']} {title}" + (f": {summary}" if summary else ""))

@@ -7,11 +7,12 @@ something outside the run folder must first check whether it already exists.
 import json
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from workflows.engine import verify
 from workflows.engine.agent import (
     Agent,
     AgentError,
@@ -83,9 +84,22 @@ class Redo:
     request: str
     step: str | None = None
     """Which step. Without it, the one that corrects the current step."""
+    summary: str = ""
+    """What to tell the user. Nothing is decided by it."""
 
 
-Outcome = Done | Ask | Failed | Redo | Pause | Stop
+@dataclass(frozen=True)
+class Back:
+    """A reviewer found problems in the document of an earlier step, which runs again.
+
+    The step that returns it counts the rounds, apart from the corrections of a check.
+    """
+
+    reason: str
+    step: str
+
+
+Outcome = Done | Ask | Failed | Redo | Back | Pause | Stop
 
 
 @dataclass(frozen=True)
@@ -160,6 +174,32 @@ class Context:
             for entry in self._run.data["history"]
         )
 
+    @property
+    def documents(self) -> dict[str, Any]:
+        """The record of each document that a reviewer verifies. See `review`."""
+        return self._run.data.setdefault("documents", {})
+
+    @property
+    def author_model(self) -> str | None:
+        """Who wrote the spec, if the chat said it."""
+        return self._run.data.get("author_model")
+
+    def notes(self, *steps: str) -> list[str]:
+        """Every note that the user wrote in these steps, in order."""
+        return [
+            entry["note"]
+            for entry in self._run.data["history"]
+            if entry["event"] == "answered" and entry["step"] in steps and entry["note"]
+        ]
+
+    def model_of(self, step: str) -> str | None:
+        """The model of the last call of a step, which wrote what it has now."""
+        return next((call["model"] for call in reversed(self.calls) if call["step"] == step), None)
+
+    def save(self) -> None:
+        """Keep what was already paid for, before the step ends."""
+        self._run.save()
+
     def folder(self, name: str) -> Path:
         """A folder of this run where an agent can work."""
         path = self._run.path / "work" / name
@@ -201,12 +241,15 @@ class Context:
         can_edit: bool = False,
         check_command: str | None = None,
         data_schema: dict[str, Any] | None = None,
+        reviewed: int = 0,
     ) -> AgentReply:
-        """Call the agent of this kind of task. What it used is recorded, even after an error."""
-        left = budget(self._run, self.limits) - spent(self._run)
-        if left <= 0:
-            raise BudgetReached("There is nothing left to spend.")
-        member = self._roster.choose(task, level, self.correction)
+        """Call the agent of this kind of task. What it used is recorded, even after an error.
+
+        `reviewed` is how many corrections a reviewer asked for. A more capable agent does the
+        second one, as in the corrections of a check.
+        """
+        correction = max(self.correction, reviewed)
+        member = self._roster.choose(task, level, correction)
         request = AgentRequest(
             step=self._step,
             prompt=prompt,
@@ -215,15 +258,46 @@ class Context:
             can_edit=can_edit,
             check_command=check_command,
             data_schema=data_schema,
-            correction=self.correction,
+            correction=correction,
             feedback=self.feedback,
-            budget_usd=left,
+            budget_usd=self._left(),
         )
-        who = {
-            "task": task,
-            "level": level if task in WITH_LEVELS else None,
-            "agent": member.name,
-        }
+        level_used = level if task in WITH_LEVELS else None
+        return self._call(request, {"task": task, "level": level_used, "agent": member.name})
+
+    def verify(
+        self,
+        instructions: str,
+        kind: str,
+        document: str,
+        attachments: dict[str, str],
+        author_model: str | None,
+        project: Path | None = None,
+        earlier: str = "",
+    ) -> verify.Verification:
+        """Ask a reviewer of another model than the author. The call is recorded like the others."""
+        reviewer = self._roster.reviewer(author_model)
+        who = {"task": "verify", "level": None, "agent": reviewer.name}
+        return verify.verify(
+            _Recorded(lambda request: self._call(replace(request, step=self._step), who)),
+            reviewer,
+            instructions,
+            kind,
+            document,
+            attachments,
+            self._left(),
+            author_model,
+            project,
+            earlier,
+        )
+
+    def _left(self) -> float:
+        left = budget(self._run, self.limits) - spent(self._run)
+        if left <= 0:
+            raise BudgetReached("There is nothing left to spend.")
+        return left
+
+    def _call(self, request: AgentRequest, who: dict[str, Any]) -> AgentReply:
         started = time.monotonic()
         try:
             reply = self._agent.run(request)
@@ -257,6 +331,13 @@ class Context:
         self._run.save()
 
 
+@dataclass(frozen=True)
+class _Recorded:
+    """An agent whose calls go to the state of the run."""
+
+    run: Callable[[AgentRequest], AgentReply]
+
+
 def budget(run: Run, limits: Limits) -> float:
     return run.data.get("budget_usd", limits.budget_usd)
 
@@ -285,6 +366,8 @@ class Workflow:
     """Refuses a spec or a repository name before the run exists."""
     needs: Callable[[], tuple[tuple[str, str], ...]] = tuple
     """The service and the name of each action it uses outside, with the configuration of now."""
+    authors: tuple[str, ...] = ()
+    """The tasks whose agents write something that a reviewer verifies."""
 
 
 @dataclass(frozen=True)
@@ -428,8 +511,11 @@ def _apply(
         case Stop():
             _stop(run, outcome.reason)
         case Redo():
-            run.log("redone", step=step.name, request=outcome.request)
+            run.log("redone", step=step.name, request=outcome.request, summary=outcome.summary)
             _go_back(run, steps, step, count=0, feedback=outcome.request, target=outcome.step)
+        case Back():
+            run.log("returned", step=step.name, reason=outcome.reason)
+            _go_back(run, steps, step, count=0, feedback=None, target=outcome.step)
         case Failed():
             run.log("failed", step=step.name, error=outcome.error)
             used = data["corrections"].get(step.corrected_by, {}).get("count", 0)
@@ -447,7 +533,12 @@ def _apply(
 
 
 def _go_back(
-    run: Run, steps: list[Step], step: Step, count: int, feedback: str, target: str | None = None
+    run: Run,
+    steps: list[Step],
+    step: Step,
+    count: int,
+    feedback: str | None,
+    target: str | None = None,
 ) -> None:
     """Return to the step that corrects this one and forget what came after it."""
     target = target or step.corrected_by or step.name

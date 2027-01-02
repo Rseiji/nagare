@@ -59,6 +59,7 @@ You can type them in any terminal. In practice, the chat runs most of them for y
 | `nagare run` | Runs the steps until it ends or needs you | To move forward |
 | `nagare next` | Runs one step and stops | To follow closely. This is what the chat does |
 | `nagare answer` | Records your decision, such as approving the spec or choosing the design | When the run stops with a question. Claude Code asks for your click |
+| `nagare revise` | Sends the spec again, with an answer to each problem of the reviewer | The chat uses it when the spec has problems |
 | `nagare status` | Shows the progress, the question and the spending of a run, or lists all of them | To find out where you are |
 
 A whole feature looks like this:
@@ -142,7 +143,7 @@ An agent that did not write the document reads it, with another model than the a
 - **`--request`:** a file with what was asked. For a `design` or a `split`, it is the approved spec. A `split` also needs `--design`, and both accept `--decisions`, with what you decided.
 - **`--project`:** the repository that the document talks about. Only what was committed is seen.
 
-It uses your subscription. How often it is right was not measured yet, and the workflows do not use it. The results are in `~/.local/state/nagare/verifications/`.
+It uses your subscription. We [measured how often it is right](benchmarks/documents/README.md): it found the 20 mistakes that we planted, and blocked 2 of 20 good documents. The workflows [use the same reviewer](workflows/new_feature/README.md#the-verification-of-the-documents) in every spec, design and split. Outside them, a rule tells the chat to use it before it follows a plan. The results are in `~/.local/state/nagare/verifications/`.
 
 **Choose who does each task**
 
@@ -200,6 +201,8 @@ The access rules come from these files:
 - [`rules/nagare-access.md`](rules/nagare-access.md): tells Claude, in any project, not to change your access rules.
 - [`rules/nagare-integrations.md`](rules/nagare-integrations.md): tells Claude to use Linear and GitHub through `nagare`.
 
+One more rule is not about access. [`rules/nagare-verify.md`](rules/nagare-verify.md) tells Claude to verify a plan or a PRD before it follows it.
+
 ## Using Nagare
 
 There are three workflows, each with its own page and a drawing of the flow:
@@ -211,14 +214,14 @@ There are three workflows, each with its own page and a drawing of the flow:
 After the installation, open Claude Code in any folder and ask to build a feature with Nagare. This is what happens in `new-feature`:
 
 1. **Ask:** describe the feature in the chat, starting from a card. The agent interviews you and writes a spec with acceptance criteria in the card.
-2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.
-3. **Choose the design:** an agent proposes two options and recommends one. You pick.
+2. **Approve the spec:** another agent looks for mistakes in it first, and the chat corrects them with you. No code is written before you approve. The script takes over from here and reports each step in the chat.
+3. **Choose the design:** an agent proposes two options and recommends one. Another one looks for mistakes in them. You pick.
 4. **Create the project:** the script creates a private repository, and an agent sets up the minimal project with lint and tests. It is the first pull request in the branch of the feature.
-5. **See the parts:** an agent splits the feature into small parts. Each one becomes a subtask in the board with its own model.
+5. **See the parts:** an agent splits the feature into small parts, and another one looks for mistakes in the split. Each one becomes a subtask in the board with its own model.
 6. **Build each part:** one agent writes the acceptance tests and another implements the part without seeing them. The script checks it and opens a pull request. Then it merges the part in the branch of the feature and starts the next one. You can [review and merge each part yourself](config/README.md) instead.
 7. **Review the whole feature:** the script checks every acceptance criterion in the branch of the feature and opens one last pull request. You review it, ask for changes or merge it, and it takes everything to `main`. Only you merge there. You can [turn the branch off](config/README.md), and then you merge each part in `main`.
 8. **Finish:** the script checks `main`, moves the card to Done and shows the time, the failed checks and the estimated spending.
 
 Each card also gets a comment with the tokens and an estimate in dollars: a part after its merge, and the feature at the end, with the total. The estimate comes from Claude Code. With a subscription, it is not what you pay.
 
-The flow stops and asks you when a part still fails after two corrections, or when the work goes beyond the approved spec or design.
+The flow stops and asks you when a reviewer finds something that only you can decide, when a part still fails after two corrections, or when the work goes beyond the approved spec or design.

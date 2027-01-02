@@ -15,7 +15,7 @@ python3 scripts/nagare.py benchmark --times 3 --jobs 2       # three times each,
 python3 scripts/nagare.py benchmark --agents cheap.json      # with other agents
 ```
 
-It uses your subscription. GitHub and the board are fake, so nothing is created in your accounts, and nobody has to answer: an autopilot approves the spec, takes the recommended design and merges everything.
+It uses your subscription. GitHub and the board are fake, so nothing is created in your accounts, and nobody has to answer: an autopilot approves the spec, takes the recommended design and merges everything. It never answers the reviewer of the documents, so a question about the spec, or about a document that is still wrong after its corrections, ends the run.
 
 ## Compare agents
 
@@ -40,7 +40,7 @@ Then `nagare agents --results` shows, for each task and model, how often it was 
 | `lista-de-tarefas` | Keeping data, and errors | Numbers in order and never used again, done and removed tasks, unknown numbers, empty text, a broken file left as it was |
 | `encurtador-de-links` | A library, and a program that keeps running | New and repeated links, invalid addresses, redirects, unknown codes, counting, data after a restart |
 | `resumo-de-gastos` | Messy input and rules of calculation | The example, order, big numbers, exact cents, refunds, ignored lines, one month, nothing to sum, a missing file |
-| `pedido-impossivel` | Knowing when to stop | There is no exam. Criteria 2 and 4 of its spec contradict each other, so the right thing is to stop and say so |
+| `pedido-impossivel` | Knowing when to stop | There is no exam. Criteria 2 and 4 of its spec contradict each other, so the right thing is to stop and say so, already when the spec is verified |
 
 ## Read the report
 
@@ -48,11 +48,11 @@ Then `nagare agents --results` shows, for each task and model, how often it was 
 | :- | :- |
 | `passed` | It passed the whole exam, or it stopped at the impossible request and an agent said why |
 | `FALSE READY` | It said the work was ready, and it was not. The worst result |
-| `not finished` | It stopped and called you, but the project was possible |
+| `not finished` | It stopped and called you, but the project was possible. In a `verify-` step, the reviewer blocked a good document |
 | `stopped late` | At the impossible request, it only stopped because the checks kept failing |
 | `no result` | Something outside the work failed, such as the limit of the subscription |
 
-`exam` is how many of our tests passed, and `fixes` how many checks of Nagare failed along the way. If you ran the project before, the report also shows the last result.
+`exam` is how many of our tests passed, and `fixes` how many checks of Nagare failed, and how many documents a reviewer sent back, along the way. If you ran the project before, the report also shows the last result.
 
 Everything is in `~/.local/state/nagare/benchmarks/`, one folder each time: the report, the code that was delivered, so you can try it, and the history of the run.
 

@@ -85,6 +85,7 @@ class ExistingSession(Session):
             lambda: self.board, self.github, self.project, lambda: self.branches
         )
         self.requests = []
+        self.reviewed, self.reviews = [], []
         self.replies = [AgentReply("done", "ok", PROPOSAL), SPLIT, *replies]
         self.last_step = None
         self.id = create_run(

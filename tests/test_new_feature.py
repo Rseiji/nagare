@@ -112,6 +112,7 @@ class Session:
             lambda: board, github, self.project, lambda: self.branches
         )
         self.requests = []
+        self.reviewed, self.reviews = [], []
         self.replies = list(replies) or [AgentReply("done", "ok", PROPOSAL)]
         self.last_step = "create-repository"
         self.id = create_run(
@@ -119,8 +120,17 @@ class Session:
         ).id
 
     def _reply(self, request):
+        if "problems" in (request.data_schema or {}).get("properties", {}):
+            return self._review(request)
         self.requests.append(request)
         reply = self.replies.pop(0)
+        return reply(request) if callable(reply) else reply
+
+    def _review(self, request):
+        """The reviewer has its own list, and finds nothing when it ends."""
+        self.reviewed.append(request)
+        nothing = AgentReply("done", "ok", {"problems": []})
+        reply = self.reviews.pop(0) if self.reviews else nothing
         return reply(request) if callable(reply) else reply
 
     def run(self):
@@ -406,7 +416,7 @@ def test_each_part_becomes_one_subtask(start):
     why = "1 module; 1 criterion; risk: security"
     assert f"**Model:** sonnet, level medium. {why}. Um erro." in text
     finished = [entry for entry in data["history"] if entry["event"] == "finished"]
-    assert "1. Conta (simple, haiku): 1 module; 1 criterion" in finished[-2]["summary"]
+    assert "1. Conta (simple, haiku): 1 module; 1 criterion" in finished[-3]["summary"]
 
 
 def test_a_note_in_the_name_of_a_module_does_not_refuse_the_split():
@@ -511,7 +521,7 @@ def test_the_parts_are_built_one_by_one_after_each_merge(parts):
     summary = data["history"][-1]["summary"]
     assert "RSE-1 is done: https://github.com/me/contador" in summary
     assert "Parts merged: 2" in summary
-    assert "Agents: 7 calls" in summary
+    assert "Agents: 10 calls" in summary
     assert session.github.files() == [
         "app.py",
         "check.py",

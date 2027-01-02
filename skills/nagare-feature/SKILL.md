@@ -22,7 +22,8 @@ They work from any folder. If they start with `wsl.exe`, write the path of a fil
 
 | Command | When |
 | :- | :- |
-| `{{nagare}} start <card> --spec <file> --repository <name> --workflow <workflow>` | The user saw the spec |
+| `{{nagare}} start <card> --spec <file> --repository <name> --workflow <workflow> --author-model <model>` | The user saw the spec. The model is yours, if you know which one you are |
+| `{{nagare}} revise <run> --spec <file> --answers <file> --author-model <model>` | The reviewer found problems in the spec, and you corrected them with the user |
 | `{{nagare}} next <run>` | To do the next step |
 | `{{nagare}} answer <run> <choice> --note-file <file>` | The user decided. The note is optional |
 | `{{nagare}} status <run>` | To find out where a run is |
@@ -55,7 +56,23 @@ Repeat until the run is done, stopped or waiting:
 1. Run `next` in the background, because a step with an agent can take up to 30 minutes.
 2. When it ends, show the progress that the command printed: the lines with the emoji, the bar and the step. Copy them as they are, in a code block. Do not draw a bar, count steps or choose an emoji yourself. Then tell the user what happened in one or two sentences, in their language.
 
-What to do with each status:
+## When the reviewer stops the run
+
+Another agent reads the spec, the designs, the parts and each change to the spec. It can be wrong, and it approves nothing. Show every problem to the user, and never hide one.
+
+- **In `verify-spec`, without `correct` in the options:** correct the spec. Ask the user about each `YOUR DECISION`, and write their answer in the spec. Show what changed. Then run `revise`, with a file that has one line for each problem, by its number:
+
+  ```
+  1. corrected: what you changed
+  2. disagree: why it is not a problem
+  ```
+
+  Only the warnings can be left out. Do not disagree only to go on.
+- **`decide`:** ask the user every decision, and put all the answers in one note. Do not answer for them.
+- **`correct`, `proceed` or `stop`:** the corrections ended. Explain in plain words what can go wrong with each problem that is left, and let the user choose.
+- **`rewrite`, `anyway` or `drop`:** it is about a change that the user accepted. To write it again, the note has the whole new text of the change, and the user has to agree with it.
+
+## What to do with each status
 
 - **waiting:** show the whole question and its options in the chat, translated if needed, without leaving out weak points. Say which one is recommended, if there is one, and wait for the user. Then run `answer` and continue. For a pull request, show the link. The user merges it on GitHub, never you, and the script checks that it happened. The script may merge the parts alone in the branch of the feature. Then the last pull request is the first time that the user sees the code, so say that. If the work has to go beyond the spec, explain in plain words what each answer does. If an old test or a setting changed, show the difference and say what stops being protected. If a step asks to do something in the board or GitHub, say in plain words what it is. If a bug was reproduced, show the test and its error, and say in plain words what the test does.
 - **paused:** the subscription has no usage left. Tell the user and wait for them to ask to continue.

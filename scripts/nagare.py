@@ -23,6 +23,7 @@ from workflows.engine import (
     mcp,
     progress,
     results,
+    review,
     roster,
     state,
 )
@@ -59,6 +60,9 @@ ERRORS = (
     GitHubError,
     AgentError,
 )
+
+
+NO_AUTHOR = "Without --author-model, this only guarantees a separate call, not another model."
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -188,12 +192,21 @@ def start(options: argparse.Namespace) -> int:
     workflow, _ = WORKFLOWS[options.workflow]
     spec = _read(options.spec)
     workflow.check(spec, options.repository)
-    roster.load(config.load())
+    roster.load(config.load()).refuse_without_reviewer(workflow.authors, options.author_model)
     gate.refuse_blocked(workflow.needs())
     run = state.create_run(
-        workflow.name, options.card, spec, flow.first_step(workflow), options.repository
+        workflow.name,
+        options.card,
+        spec,
+        flow.first_step(workflow),
+        options.repository,
+        options.author_model,
     )
     print(f"Created {run.id} in {run.path}")
+    if not options.author_model and any(
+        step.name == review.SPEC_STEP for step in workflow.steps({})
+    ):
+        print(NO_AUTHOR)
     _show(run)
     return 0
 
@@ -238,6 +251,20 @@ def answer(options: argparse.Namespace) -> int:
     return 0
 
 
+def revise(options: argparse.Namespace) -> int:
+    with state.open_run(options.run) as run:
+        workflow, _ = _workflow(run)
+        text = _read(options.spec)
+        workflow.check(text, run.data["repository"])
+        roster.load(config.load()).refuse_without_reviewer((), options.author_model)
+        review.revise(run, text, _read(options.answers), options.author_model)
+        print("Received. The reviewer reads it in the next step, and the user still approves it.")
+        if not run.data["author_model"]:
+            print(NO_AUTHOR)
+        _show(run)
+    return 0
+
+
 def verify(options: argparse.Namespace) -> int:
     kind, document = options.type, _text(options.file)
     attachments = _attachments(options)
@@ -250,7 +277,7 @@ def verify(options: argparse.Namespace) -> int:
     data = config.load()
     reviewer = roster.load(data).reviewer(options.author_model)
     if not options.author_model:
-        print("Without --author-model, this only guarantees a separate call, not another model.")
+        print(NO_AUTHOR)
     print(f"{reviewer.name} ({reviewer.model}) is reading {options.file.name}.", flush=True)
     done = verifier.verify(
         ClaudeAgent(),
@@ -529,6 +556,7 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--spec", type=Path, required=True, help="file with the spec")
     command.add_argument("--workflow", choices=WORKFLOWS, required=True)
     command.add_argument("--repository", help="the new one, or the one that already exists")
+    _add_author(command)
     command.set_defaults(command=start)
 
     command = commands.add_parser("next", help="run one step and stop")
@@ -548,6 +576,21 @@ def _parser() -> argparse.ArgumentParser:
     command.set_defaults(command=answer)
 
     command = commands.add_parser(
+        "revise", help="send the spec again, after the reviewer found problems in it"
+    )
+    command.add_argument("run")
+    command.add_argument("--spec", type=Path, required=True, help="file with the whole new spec")
+    command.add_argument(
+        "--answers",
+        type=Path,
+        required=True,
+        help="file with one line for each problem, such as '1. corrected: what changed' or "
+        "'2. disagree: the reason'",
+    )
+    _add_author(command)
+    command.set_defaults(command=revise)
+
+    command = commands.add_parser(
         "verify", help="ask another agent for mistakes in a document (uses the subscription)"
     )
     command.add_argument("file", type=Path, help="the document")
@@ -558,9 +601,7 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         help="file with what was asked. For a design or a split, the approved spec",
     )
-    command.add_argument(
-        "--author-model", metavar="model", help="who wrote it, so the reviewer uses another one"
-    )
+    _add_author(command)
     command.add_argument(
         "--project", type=Path, metavar="folder", help="its repository. Only commits are seen"
     )
@@ -602,6 +643,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     command.set_defaults(command=benchmark)
     return parser
+
+
+def _add_author(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--author-model", metavar="model", help="who wrote it, so the reviewer uses another one"
+    )
 
 
 def _add_board(parser: argparse.ArgumentParser) -> None:

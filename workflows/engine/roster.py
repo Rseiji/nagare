@@ -72,6 +72,13 @@ class Roster:
             f"Change the model of {' or '.join(REVIEWERS)} in the settings."
         )
 
+    def refuse_without_reviewer(self, tasks: tuple[str, ...], author_model: str | None) -> None:
+        """Every possible author needs a reviewer, also the one of the second correction."""
+        rows = [row for row in self.rows() if row.task in tasks]
+        models = {member.model for row in rows for member in (row.agent, row.second)}
+        for model in sorted(models | ({author_model} if author_model else set())):
+            self.reviewer(model)
+
     def reviewers(self) -> list[Row]:
         return [
             Row("verify", None, member, member, (name, None) in self._changed)
