@@ -73,6 +73,7 @@ nagare/
         ├── workflow.py       the steps of a new feature in a new repository
         ├── python_project.py the Python project it creates, and its check
         ├── levels.py         how hard a part is, which decides its agent
+        ├── usage.py          the comments in the cards with the tokens and the estimate in dollars
         └── spec.py           format of the spec and of the card
 ```
 
@@ -161,6 +162,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
 - A workflow never names the service of the cards. It uses the `Board` of `workflows/engine/board.py`, and `board_factory.py` gives the one in `board.service` of the settings, which starts as Linear. A new board is one module that follows `Board`, one line in the factory, one manifest and its access in the settings. A workflow moves a card to a `Stage`, and `board.states` has the name that the board gives to it.
 - The script uses Linear through its official MCP server. The access the user gave in the browser stays in `~/.config/nagare/linear.json`, readable only by the user. Never print it, log it or pass it to an agent.
+- What a run used goes in comments of the cards, and never in their text, because the script compares that text with the approved spec. The note that the value is an estimate stays next to the number.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule that the installation adds to the user's settings asks for a click each time; do not remove it or add a rule that allows the command.
 - There is no `.claude` folder in this repository. What the user's `.claude` needs from Nagare comes from the installation, and works in any folder.
@@ -226,7 +228,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The script calculates the level of a part from what an agent says about it. It does not know if the answers are wrong, or if a part is too big. The user only sees it in the list or in the pull request.
 - With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.
 - What a used-up subscription looks like was inferred from the format of its events. It has not been seen in a real run.
-- A call that passes the time limit records no usage, so the spending total is lower than the real one.
+- A call that passes the time limit records no usage, so the spending total is lower than the real one, also in the comments of the cards.
+- The dollars are an estimate of Claude Code. With a subscription, they are not what the user pays.
 - An agent call that was interrupted is repeated, and what the lost call used may not be recorded.
 - The state folder keeps the spec, errors and answers as plain text. Only the user's account can read it, but it may hold private data.
 

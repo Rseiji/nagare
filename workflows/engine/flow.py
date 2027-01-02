@@ -139,6 +139,11 @@ class Context:
         }
 
     @property
+    def calls(self) -> list[dict[str, Any]]:
+        """Every call of an agent in the run, with its step and what it used."""
+        return self._run.data["calls"]
+
+    @property
     def decisions(self) -> list[dict[str, Any]]:
         """Every answer of the user that had a subject, in order."""
         return [

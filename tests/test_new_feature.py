@@ -1,7 +1,9 @@
+from dataclasses import replace
+
 import pytest
 
 from benchmarks.fakes import FakeBoard, FakeGitHub
-from workflows.engine.agent import AgentReply, FakeAgent
+from workflows.engine.agent import AgentReply, FakeAgent, Usage
 from workflows.engine.flow import Context, FlowError, advance, answer, first_step
 from workflows.engine.state import create_run, load_run
 from workflows.new_feature import levels, spec
@@ -606,6 +608,65 @@ def test_a_card_edited_during_the_work_calls_the_user(parts):
     assert session.answer("keep")["step"] == "part-2-merge"
 
 
+def used(reply, usage):
+    """The same agent, with what its call used."""
+    return lambda request: replace(reply(request), usage=usage)
+
+
+def test_each_card_gets_what_its_agents_used(parts):
+    session = parts(
+        used(writes_tests(1), Usage(1000, 5000, 100, 0.25)),
+        used(writes("one.py"), Usage(2000, 6000, 200, 0.5)),
+        used(writes("one.py", "x = 2\n"), Usage(10, 20, 30, 0.01)),
+        used(writes_tests(2), Usage(1, 2, 3, 0.1)),
+        used(writes("two.py"), Usage(1, 2, 3, 0.1)),
+    )
+    session.run()
+    session.answer("changes", "use 2")
+    assert session.board.comments == {}
+    session.github.merge()
+    session.answer("merged")
+    ((code, body),) = session.board.comments.values()
+    assert code == "RSE-2"
+    assert "about US$ 0.76. The dollars are an estimate" in body
+    assert "- Input tokens: 3,010, and 11,020 more from the cache\n- Output tokens: 330" in body
+    assert "- Models: sonnet, haiku" in body
+
+    text = session.board.saved.description
+    session.github.merge()
+    assert session.answer("merged")["status"] == "done"
+    assert [code for code, _ in session.board.comments.values()] == ["RSE-2", "RSE-3", "RSE-1"]
+    total = session.board.comments[session.id, "usage"][1]
+    assert "about US$ 0.96." in total
+    assert "| Part 1, RSE-2 | 3,010 | 11,020 | 330 | US$ 0.76 |" in total
+    assert "| Part 2, RSE-3 | 2 | 4 | 6 | US$ 0.20 |" in total
+    assert session.board.saved.description == text
+
+
+@pytest.mark.parametrize("name", ["part-2-usage", "usage"])
+def test_a_comment_that_fails_is_tried_again_and_loses_nothing(parts, monkeypatch, name):
+    session = parts(*both_parts())
+    session.run()
+    session.github.merge()
+    session.answer("merged")
+    session.github.merge()
+    comment = session.board.comment
+
+    def fails(card, run_id, which, body):
+        if which == name:
+            raise ConnectionError("no network")
+        comment(card, run_id, which, body)
+
+    monkeypatch.setattr(session.board, "comment", fails)
+    assert session.answer("merged")["status"] == "error"
+    monkeypatch.setattr(session.board, "comment", comment)
+    calls = len(session.requests)
+    advance(load_run(session.id), session.workflow, FakeAgent(session._reply))
+    assert session.run()["status"] == "done"
+    assert len(session.requests) == calls
+    assert len(session.board.comments) == 3
+
+
 def test_no_step_creates_anything_twice_after_a_crash(start):
     """Each step is done, its result is lost, and it runs again."""
     replies = [writes(), SPLIT, *both_parts()]
@@ -622,6 +683,7 @@ def test_no_step_creates_anything_twice_after_a_crash(start):
         assert load_run(session.id).data["status"] != "error"
     assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 3
     assert len(session.board.cards) == 3
+    assert len(session.board.comments) == 3
 
 
 def test_the_end_checks_what_the_user_merged(parts):

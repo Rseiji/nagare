@@ -34,11 +34,13 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
  │  (up to 2 corrections)                          │
  │      ↓                                          │
  │  pull request ──────── 🙋 you merge it          │
+ │      ↓                                          │
+ │  comment in its card, with what it used         │
  └─────────────────────────────────────────────────┘
       ↓
  Final check of every criterion and every old test
       ↓
- Card in Done, with the time and the cost
+ Card in Done, with a comment of what everything used
 ```
 
 There is no base and no new repository. The first pull request already has a part of the feature.
@@ -69,12 +71,13 @@ When one of them changes, the flow stops before the check and shows the differen
 
 ## When it does not go as planned
 
-It is the same as in [`new-feature`](../new_feature/README.md#when-it-does-not-go-as-planned): two corrections, the work that goes beyond the spec, three rounds of changes in each pull request, and the same limits.
+It is the same as in [`new-feature`](../new_feature/README.md#when-it-does-not-go-as-planned): two corrections, the work that goes beyond the spec, three rounds of changes in each pull request, and the same limits. The [comments with what it used](../new_feature/README.md#what-it-used) are the same too.
 
 The script refuses a project that is not in Python, that is archived, where you cannot write, or whose libraries it cannot read.
 
 ## Weak points
 
+- The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
 - It is only as safe as the old tests. In a project with few tests, the feature can break something and nobody notices.
 - The check has no network and no database, so the old tests that need them are left out.
 - The project uses the Python 3.12 of this machine. One that needs another version may not install.
