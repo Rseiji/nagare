@@ -101,6 +101,9 @@ class FakeLinear:
         self.moves.append((card.code, state))
         return self._change(card, state=state)
 
+    def comment(self, card, run_id, name, body):
+        self.comments[run_id, name] = (card.code, body)
+
     def create_subtask(self, parent, run_id, name, title, description):
         key = (run_id, name)
         if key not in self.created:
@@ -162,6 +165,7 @@ class FakeProject:
 
     def __init__(self, *errors):
         self.errors = list(errors)
+        self.extras = []
         self.libraries = None
 
     def set_up(self, folder, name, libraries):
@@ -169,6 +173,7 @@ class FakeProject:
         (folder / "check.py").write_text("the check")
 
     def check(self, folder, extra=None):
+        self.extras.append(extra)
         return self.errors.pop(0) if self.errors else None
 
 
@@ -382,7 +387,7 @@ def start(tmp_path):
         session.run()
         session.answer("approve")
         session.answer("1")
-        session.last_step = None
+        session.last_step = "part-1-start"
         return session
 
     return create
@@ -406,7 +411,7 @@ def test_the_base_goes_to_a_pull_request_and_waits_for_the_merge(start):
 
     session.github.merge()
     data = session.answer("merged")
-    assert data["status"] == "done"
+    assert data["step"] == "part-1-start"
     assert session.linear.saved.state == "In Progress"
 
 
@@ -481,21 +486,209 @@ def test_a_split_that_does_not_cover_the_spec_is_refused(start, criteria):
     session = start(writes(), AgentReply("done", "ok", {"parts": parts}), SPLIT)
     session.run()
     session.github.merge()
-    assert session.answer("merged")["status"] == "done"
+    assert session.answer("merged")["step"] == "part-1-start"
     assert "from 1 to 2" in session.requests[-1].feedback
     assert len(session.linear.cards) == 3
 
 
+# The parts.
+
+
+def writes_tests(number, text=None):
+    """An agent that writes the acceptance tests of a part with one criterion."""
+    text = text or f"def test_criterion_{number}_works():\n    assert True\n"
+
+    def reply(request):
+        path = request.workspace / f"tests/acceptance/test_part_{number}.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        (request.workspace / "app.py").write_text("changed by the wrong agent")
+        return AgentReply("done", "tests")
+
+    return reply
+
+
+OFF_SCRIPT = AgentReply("off_script", "It needs to read PDF files.\nThe spec leaves them out.")
+
+
+@pytest.fixture
+def parts(start):
+    """A session with the base merged and two parts to build."""
+
+    def create(*replies, errors=()):
+        session = start(writes(), SPLIT, *replies, project=FakeProject(None, *errors))
+        session.run()
+        session.github.merge()
+        session.answer("merged")
+        session.requests.clear()
+        session.last_step = None
+        return session
+
+    return create
+
+
+def both_parts():
+    return [writes_tests(1), writes("one.py"), writes_tests(2), writes("two.py")]
+
+
+def test_the_parts_are_built_one_by_one_after_each_merge(parts):
+    session = parts(*both_parts())
+    data = session.run()
+    assert (data["status"], data["step"]) == ("waiting", "part-1-merge")
+    assert session.linear.cards["RSE-2"].state == "In Review"
+    assert session.linear.cards["RSE-3"].state == "Backlog"
+    pull = session.github.pulls[-1]
+    assert (pull["branch"], pull["title"]) == ("feat/rse-2-part-1", "feat: Conta")
+    assert '- [x] 1. Para um arquivo com "a b", mostra 2.' in pull["body"]
+    assert "one.py" not in session.github.files()
+
+    data = session.answer("merged")
+    assert data["step"] == "part-1-merge"
+    assert len(session.requests) == 2
+
+    session.github.merge()
+    data = session.answer("merged")
+    assert data["step"] == "part-2-merge"
+    assert session.linear.cards["RSE-2"].state == "Done"
+    assert "one.py" in session.github.files(session.github.pulls[-1]["branch"])
+
+    session.github.merge()
+    assert session.answer("merged")["status"] == "done"
+    assert session.linear.cards["RSE-3"].state == "Done"
+    assert session.github.files() == [
+        "app.py",
+        "check.py",
+        "one.py",
+        "tests/acceptance/test_part_1.py",
+        "tests/acceptance/test_part_2.py",
+        "two.py",
+    ]
+    assert session.github._git("show", "main:app.py") == "x = 1"
+
+
+def test_who_builds_does_not_see_the_tests(parts):
+    seen = []
+
+    def build(request):
+        seen.append(list(request.workspace.glob("tests/**/*")))
+        return writes("one.py")(request)
+
+    session = parts(writes_tests(1), build)
+    session.run()
+    tests, work = session.requests
+    assert seen == [[]]
+    assert tests.workspace != work.workspace
+    assert (tests.model, tests.can_edit, tests.check_command) == ("sonnet", True, None)
+    assert (work.model, work.can_edit, work.check_command) == ("haiku", True, "check")
+    assert "part 2, later: Avisa" in work.prompt
+    (extra,) = [extra for extra in session.project.extras if extra]
+    assert "test_criterion_1_works" in extra["tests/acceptance/test_part_1.py"]
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (" ", "was not written"),
+        ("def test_criterion_1_x(:", "not valid Python"),
+        ("def test_it():\n    pass\n", "criteria [1]"),
+        ("def test_criterion_12_x():\n    pass\n", "criteria [1]"),
+        ("import pytest\n@pytest.mark.skip\ndef test_criterion_1_x():\n    pass\n", "skipped"),
+    ],
+)
+def test_bad_acceptance_tests_go_back_to_who_wrote_them(parts, text, message):
+    session = parts(writes_tests(1, text), writes_tests(1), writes("one.py"))
+    assert session.run()["step"] == "part-1-merge"
+    assert message in session.requests[1].feedback
+
+
+def test_a_part_that_fails_twice_more_calls_the_user(parts):
+    work = [writes("one.py", f"x = {i}\n") for i in range(4)]
+    session = parts(writes_tests(1), *work, errors=["error 1", "error 2", "error 3"])
+    data = session.run()
+    assert (data["status"], data["step"]) == ("waiting", "part-1-check")
+    assert [request.model for request in session.requests[1:]] == ["haiku", "haiku", "sonnet"]
+    assert len(session.github.pulls) == 1
+
+    data = session.answer("retry", "use split")
+    assert data["step"] == "part-1-merge"
+    assert session.requests[-1].feedback == "error 3\n\nFrom the user: use split"
+
+
+def test_changes_asked_in_a_part_go_to_the_same_pull_request(parts):
+    session = parts(writes_tests(1), writes("one.py"), writes("one.py", "x = 2\n"))
+    session.run()
+    data = session.answer("changes", "use 2")
+    assert data["step"] == "part-1-merge"
+    assert len(session.github.pulls) == 2
+    branch = session.github.pulls[-1]["branch"]
+    assert session.github._git("show", f"{branch}:one.py") == "x = 2"
+    assert session.linear.cards["RSE-2"].state == "In Review"
+
+
+def test_a_change_that_is_included_goes_to_the_card_and_to_new_tests(parts):
+    session = parts(writes_tests(1), OFF_SCRIPT, writes_tests(1), writes("one.py"))
+    data = session.run()
+    assert list(data["question"]["options"]) == ["include", "ignore", "later", "stop"]
+    data = session.answer("include", "only the text")
+    assert data["step"] == "part-1-merge"
+    change = "It needs to read PDF files. The spec leaves them out. (note of the user: only the "
+    assert f"## Changes accepted during the work\n\n- {change}" in session.linear.saved.description
+    tests, work = session.requests[-2:]
+    assert f"- Accepted: {change}" in tests.prompt
+    assert f"- Accepted: {change}" in work.prompt
+    # The next part compares the card with the changed text, and finds nothing strange.
+    session.replies += both_parts()[2:]
+    session.github.merge()
+    assert session.answer("merged")["step"] == "part-2-merge"
+
+
+def test_a_change_that_is_ignored_leaves_a_comment(parts):
+    session = parts(writes_tests(1), OFF_SCRIPT, writes("one.py"))
+    session.run()
+    assert session.answer("ignore")["step"] == "part-1-merge"
+    ((code, body),) = session.linear.comments.values()
+    assert (code, "read PDF files" in body) == ("RSE-1", True)
+    assert "- Do not do: It needs to read PDF files." in session.requests[-1].prompt
+    assert len(session.linear.cards) == 3
+
+
+def test_a_change_for_later_becomes_a_card(parts):
+    session = parts(writes_tests(1), OFF_SCRIPT, writes("one.py"))
+    session.run()
+    assert session.answer("later")["step"] == "part-1-merge"
+    card = session.linear.cards["RSE-4"]
+    assert (card.title, card.state) == ("It needs to read PDF files.", "Backlog")
+    assert "- Left for later, do not do:" in session.requests[-1].prompt
+
+
+def test_a_card_edited_during_the_work_calls_the_user(parts):
+    session = parts(*both_parts())
+    saved = session.linear.saved
+    # Linear may write the same text in another way.
+    session.linear.describe(saved, saved.description.replace("- ", "* ").replace("\n\n", "\n"))
+    assert session.run()["step"] == "part-1-merge"
+
+    session.github.merge()
+    session.linear.describe(saved, saved.description.replace("mostra 2", "mostra 3"))
+    data = session.answer("merged")
+    assert (data["status"], data["step"]) == ("waiting", "part-2-start")
+    assert "changed in Linear" in data["question"]["text"]
+    assert session.answer("keep")["step"] == "part-2-merge"
+
+
 def test_no_step_creates_anything_twice_after_a_crash(start):
     """Each step is done, its result is lost, and it runs again."""
-    session = start(writes(), writes(), SPLIT, SPLIT)
-    steps = session.workflow.steps({})
-    for step in steps[7:]:
+    replies = [writes(), SPLIT, *both_parts()]
+    session = start(*[reply for reply in replies for _ in range(2)])
+    while (data := load_run(session.id).data)["status"] != "done":
         run = load_run(session.id)
-        if step.name == "merge-base":
+        if data["status"] == "waiting":
             session.github.merge()
-        step.action(Context(run, step.name, FakeAgent(session._reply)))
+            answer(run, session.workflow, "merged")
+            continue
+        steps = {step.name: step for step in session.workflow.steps(data["results"])}
+        steps[data["step"]].action(Context(run, data["step"], FakeAgent(session._reply)))
         advance(load_run(session.id), session.workflow, FakeAgent(session._reply))
-    assert load_run(session.id).data["status"] == "done"
-    assert len(session.github.pulls) == 1
+        assert load_run(session.id).data["status"] != "error"
+    assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 3
     assert len(session.linear.cards) == 3

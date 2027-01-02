@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
 
-The project is in early development. The `new-feature` workflow goes from the spec to the base of the project and the list of parts. It does not build the parts yet. Run these checks before you call a change done; GitHub runs the same ones:
+The project is in early development. The `new-feature` workflow goes from the spec to the merge of the last part. It does not do the final check or close the card yet. Run these checks before you call a change done; GitHub runs the same ones:
 
 ```bash
 uv run ruff format --check .
@@ -111,6 +111,13 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The check undoes changes in its own files, and ignores the usual ways around it. An agent could still write a weak test, or silence a rule in the code.
 - The created projects have no check on GitHub, only the one on this machine.
 - An agent step that was interrupted continues from the files it left, and not from a clean copy.
+- Who builds a part does not see its acceptance tests, but the two agents can still read the spec in the same wrong way.
+- The script checks that each criterion has a test with its number, not that the test is good. A test that always passes is accepted.
+- An agent may not say that it went beyond the spec. The user only sees it in the pull request.
+- If a vague design makes the acceptance tests wrong, the corrections are spent on code that was right.
+- A change the user asks for in a pull request can go against an acceptance test. Then the check fails until the user is called.
+- The comparison of the card with the approved spec ignores punctuation, so a small edit in it may pass.
+- The script does not check if the branch the user merged still passes together with what came after it in `main`.
 - The script does not know if a part is too big or has the wrong level. The user only sees it in the list or in the pull request.
 - With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.
 - What a used-up subscription looks like was inferred from the format of its events. It has not been seen in a real run.

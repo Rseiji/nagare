@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a local setup where coding agents take a feature from an approved spec to reviewed pull requests, within limits you define.
 
-**Status:** early development. The workflow goes from a Linear card to a chosen design, a private repository with the base of the project, and the list of parts. It does not build the parts yet.
+**Status:** early development. The workflow goes from a Linear card to a chosen design, a private repository, and each part built, checked and merged by you. It does not do the final check or close the card yet.
 
 ## Why "Nagare"
 
@@ -44,6 +44,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-spec`](skills/nagare-spec/SKILL.md): how the chat interviews you, and the format of a spec.
 - [`skills/nagare-design`](skills/nagare-design/SKILL.md): how an agent proposes two designs. Adapted from pstack, under the MIT License.
 - [`skills/nagare-base`](skills/nagare-base/SKILL.md) and [`skills/nagare-split`](skills/nagare-split/SKILL.md): how agents set up the project and split the feature. The second is adapted from pstack.
+- [`skills/nagare-acceptance`](skills/nagare-acceptance/SKILL.md) and [`skills/nagare-implement`](skills/nagare-implement/SKILL.md): how one agent writes the tests of a part, and another builds it. The second is adapted from pstack.
 
 The hooks come after the workflow. Their first files are already here:
 
@@ -53,14 +54,14 @@ The hooks come after the workflow. Their first files are already here:
 
 ## Using the repository
 
-The first workflow builds a new feature in a new repository. Open Claude Code in this folder and ask to build a feature with Nagare. Steps 1 to 5 work today; the others are planned:
+The first workflow builds a new feature in a new repository. Open Claude Code in this folder and ask to build a feature with Nagare. Steps 1 to 6 work today; the last one is planned:
 
 1. **Ask:** describe the feature in the chat, starting from a Linear card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.
 3. **Choose the design:** an agent proposes two options and recommends one. You pick.
 4. **Review the base:** the script creates a private repository, and an agent sets up the minimal project with lint and tests. It arrives as its own pull request.
 5. **See the parts:** an agent splits the feature into small parts. Each one becomes a Linear subtask with its own model.
-6. **Review each part:** an agent implements it, the script checks it and opens a pull request. You merge it and say so in the chat, and only then does the next part start.
+6. **Review each part:** one agent writes the acceptance tests and another implements the part without seeing them. The script checks it and opens a pull request. You merge it and say so in the chat, and only then does the next part start.
 7. **Finish:** with the last part, the script checks every acceptance criterion. After the last merge, it moves the card to Done.
 
 The flow stops and asks you when a part still fails after two corrections, or when the work goes beyond the approved spec or design.
