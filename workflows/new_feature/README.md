@@ -27,11 +27,13 @@ It builds one feature in a new repository, from a card of the board to the last 
  │  the script checks it (up to 2 corrections) │
  │      ↓                                      │
  │  pull request ───── 🙋 you merge it         │
+ │      ↓                                      │
+ │  comment in its card, with what it used     │
  └─────────────────────────────────────────────┘
       ↓
  Final check of every criterion
       ↓
- Card in Done, with the time and the cost
+ Card in Done, with a comment of what everything used
 ```
 
 ## Who does what
@@ -53,9 +55,9 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Tests of a part | Agent | Writes at least one test for each criterion of the part |
 | Build a part | Another agent | Builds it, without seeing those tests |
 | Check a part | Script | Runs style, types, all the tests and the criteria |
-| Review a part | You | The script opens the pull request, and you merge it |
+| Review a part | You | The script opens the pull request, and you merge it. Then it comments in the card of the part what its agents used |
 | Final check | Script | Checks what is in `main` after the last merge |
-| Finish | Script | Moves the card to Done and shows the summary |
+| Finish | Script | Moves the card to Done, comments what the whole feature used and shows the summary |
 
 ## When it does not go as planned
 
@@ -90,8 +92,21 @@ The level decides which model writes the tests and the code of a part. The scrip
 
 Any risk raises it by one level: concurrency, security, or a change that can damage data that the user had before the feature. In a project that already exists, also when no old test passes, or when the part changes an old test or a setting. New files of tests and documents do not count as modules.
 
+## What it used
+
+Each card gets one comment with the tokens, an estimate in dollars and the models:
+
+- **The card of a part**, after its merge: its tests, its code, the corrections and the rounds of changes.
+- **The card of the feature**, at the end: the total, one line for each part, and one for the shared work, such as the design, the base and the split.
+
+It is a comment, and not in the text of the card, because the script compares that text with what you approved. If the comment cannot be written, the step stops with an error, and the next `nagare run` tries only that step again. Nothing that was merged is lost.
+
 ## Weak points
 
+- The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
+- A run that you end before the finish leaves no total in the card of the feature.
+- Each line is rounded to cents, and the total is their sum. It can differ by a few cents from the one in the summary.
+- If Nagare is updated in the middle of a run, the parts that were already merged get no comment. The total at the end still counts them.
 - The agent still answers what the modules, the hard algorithms and the risks are. A wrong answer gives a wrong level.
 - The numbers of the levels, such as three criteria, are guesses. They were not measured yet.
 - More parts can go to the most capable model, which costs more.
@@ -108,6 +123,7 @@ The complete list is in [CLAUDE.md](../../CLAUDE.md).
 - `workflow.py`: the steps and their order.
 - `levels.py`: the level of a part, and why.
 - `spec.py`: the format of the spec and of the card.
+- `usage.py`: the comments with what the agents used.
 - `python_project.py`: the project it creates, and its check.
 - [`skills/`](../../skills): the instructions of each agent, in the folders `nagare-design`, `nagare-base`, `nagare-split`, `nagare-acceptance` and `nagare-implement`.
 

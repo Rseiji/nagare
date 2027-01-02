@@ -116,6 +116,8 @@ def test_the_user_confirms_the_bug_before_the_fix(start):
     assert data["status"] == "done"
     assert session.board.saved.state == "finished"
     assert "Cause: The loop ended too early." in data["history"][-1]["summary"]
+    ((code, body),) = session.board.comments.values()
+    assert (code, "**What this work used:** about US$ 0.00" in body) == ("RSE-1", True)
 
 
 def test_who_fixes_sees_the_tests_and_can_run_the_check(start):

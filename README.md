@@ -202,4 +202,6 @@ After the installation, open Claude Code in any folder and ask to build a featur
 6. **Review each part:** one agent writes the acceptance tests and another implements the part without seeing them. The script checks it and opens a pull request. You merge it and say so in the chat, and only then does the next part start.
 7. **Finish:** after the last merge, the script checks every acceptance criterion again, moves the card to Done and shows the time, the failed checks and the estimated spending.
 
+Each card also gets a comment with the tokens and an estimate in dollars: a part after its merge, and the feature at the end, with the total. The estimate comes from Claude Code. With a subscription, it is not what you pay.
+
 The flow stops and asks you when a part still fails after two corrections, or when the work goes beyond the approved spec or design.

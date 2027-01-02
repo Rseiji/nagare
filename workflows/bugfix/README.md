@@ -37,7 +37,7 @@ It studies the project and protects its old tests in the same way as [`add-featu
       ↓
  Final check, in what you merged
       ↓
- Card in Done, with the cause, the time and the cost
+ Card in Done, with a comment of what it used
 ```
 
 There is one pull request, without designs and without parts. If a fix needs them, it is a feature: use `add-feature`.
@@ -54,7 +54,7 @@ There is one pull request, without designs and without parts. If a fix needs the
 | Fix the bug | Another call of an agent | Explains the cause and removes it. It sees the test, but cannot change it |
 | Check the fix | Script | Runs the test of the bug, the old tests and the style |
 | Review the fix | You | The pull request explains the cause. Up to three rounds of changes |
-| Final check and finish | Script | Checks the project after the merge, and moves the card to Done |
+| Final check and finish | Script | Checks the project after the merge, moves the card to Done, and comments in it the tokens, an estimate in dollars and the models of the whole run |
 
 The test of the bug stays in the project, so the same bug cannot come back without a check failing.
 
@@ -64,6 +64,8 @@ It has five sections, and the script refuses it if one is missing: what happens,
 
 ## Weak points
 
+- The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
+- A run that ends before the finish, also when the bug cannot be reproduced, leaves no comment of what it used.
 - A bug that needs the network, a database, another system or another version of Python may not appear here. Then the run ends without a fix.
 - A bug that happens only sometimes is refused when the two runs give different results.
 - The script sees that a test fails, not that it fails because of the right bug. That is why you confirm it.
