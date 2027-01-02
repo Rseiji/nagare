@@ -21,6 +21,8 @@ from benchmarks import exam
 from benchmarks.fakes import FakeBoard, FakeGitHub
 from workflows.engine import flow, sandbox, state
 from workflows.engine.agent import Agent
+from workflows.engine.results import benchmarks_dir
+from workflows.engine.roster import Roster
 from workflows.engine.state import Run
 from workflows.new_feature import workflow as new_feature
 from workflows.new_feature.python_project import PythonProject
@@ -28,6 +30,8 @@ from workflows.new_feature.python_project import PythonProject
 ROOT = Path(__file__).resolve().parent
 MAX_IGNORED = 3
 """How often the autopilot refuses work outside the spec before it ends the run."""
+
+DEFAULT = "the defaults"
 
 PASSED = "passed"
 FALSE_READY = "FALSE READY"
@@ -66,30 +70,38 @@ def projects() -> list[Project]:
     return [Project(path.parent) for path in sorted(ROOT.glob("*/spec.md"))]
 
 
-def results_dir() -> Path:
-    return state.runs_dir().parent / "benchmarks"
-
-
 def run_all(
-    chosen: list[Project], times: int, jobs: int, version: str, agent: Agent
+    chosen: list[Project],
+    times: int,
+    jobs: int,
+    version: str,
+    agent: Agent,
+    table: Roster | None = None,
+    agents: str = DEFAULT,
 ) -> tuple[Path, list[dict[str, Any]]]:
-    """Run each project `times` times. Keep the results and the code, and not the rest."""
+    """Run each project `times` times. Keep the results and the code, and not the rest.
+
+    `table` says who does each task, and `agents` is how to call it in the results.
+    """
     name = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    newest = max((path.name for path in results_dir().glob("*")), default="")
+    newest = max((path.name for path in benchmarks_dir().glob("*")), default="")
     # The names give the order, and the clock of WSL sometimes goes back a few seconds.
-    folder = results_dir() / (name if name > newest else f"{newest}-2")
+    folder = benchmarks_dir() / (name if name > newest else f"{newest}-2")
     folder.mkdir(parents=True, mode=0o700)
     work = folder / ".work"
     tasks = [(project, number) for number in range(1, times + 1) for project in chosen]
     try:
         with _state_in(work), ThreadPoolExecutor(jobs) as pool:
             started = [
-                pool.submit(_run, project, f"BENCH-{i}", folder / f"{project.name}-{number}", agent)
+                pool.submit(
+                    _run, project, f"BENCH-{i}", folder / f"{project.name}-{number}", agent, table
+                )
                 for i, (project, number) in enumerate(tasks, start=1)
             ]
             results = []
             for (project, number), future in zip(tasks, started, strict=True):
-                result = {"project": project.name, "version": version, **future.result()}
+                about = {"project": project.name, "version": version, "agents": agents}
+                result = {**about, **future.result()}
                 path = folder / f"{project.name}-{number}" / "result.json"
                 path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
                 results.append(result)
@@ -112,7 +124,9 @@ def _state_in(folder: Path) -> Iterator[None]:
             os.environ["XDG_STATE_HOME"] = before
 
 
-def _run(project: Project, card: str, kept: Path, agent: Agent) -> dict[str, Any]:
+def _run(
+    project: Project, card: str, kept: Path, agent: Agent, table: Roster | None
+) -> dict[str, Any]:
     kept.mkdir()
     title = project.spec.splitlines()[0].removeprefix("# ")
     board = FakeBoard("", card, title)
@@ -122,7 +136,8 @@ def _run(project: Project, card: str, kept: Path, agent: Agent) -> dict[str, Any
     first = flow.first_step(workflow)
     run = state.create_run(workflow.name, card, project.spec, first, project.name)
     began = time.monotonic()
-    reason = _drive(run, workflow, github, agent, kept.name, stop_early=project.exam is None)
+    stop_early = project.exam is None
+    reason = _drive(run, workflow, github, agent, table, kept.name, stop_early)
     seconds = time.monotonic() - began
 
     score, missing = None, None
@@ -162,6 +177,7 @@ def _drive(
     workflow: flow.Workflow,
     github: FakeGitHub,
     agent: Agent,
+    table: Roster | None,
     name: str,
     stop_early: bool,
 ) -> dict[str, Any] | None:
@@ -170,7 +186,7 @@ def _drive(
     while run.data["status"] in ("ready", "waiting"):
         if run.data["status"] == "ready":
             step, began = run.data["step"], time.monotonic()
-            flow.advance(run, workflow, agent)
+            flow.advance(run, workflow, agent, table)
             print(f"{name}: {step}, {time.monotonic() - began:.0f} s", flush=True)
             continue
         question = run.data["question"]
@@ -217,20 +233,27 @@ def _unplanned(run: Run) -> int:
 
 def previous(folder: Path, name: str) -> dict[str, Any] | None:
     """The last result of a project before this benchmark."""
-    for path in sorted(results_dir().glob(f"*/{name}-*/result.json"), reverse=True):
+    for path in sorted(benchmarks_dir().glob(f"*/{name}-*/result.json"), reverse=True):
         if path.parent.parent.name < folder.name:
             return json.loads(path.read_text(encoding="utf-8"))
     return None
 
 
 def report(folder: Path, results: list[dict[str, Any]], version: str) -> str:
-    lines = [f"Nagare {version}", "", _row("project", "result", "exam", "fixes", "time", "cost")]
+    agents = results[0]["agents"]
+    lines = [
+        f"Nagare {version}, with {agents}",
+        "",
+        _row("project", "result", "exam", "fixes", "time", "cost"),
+    ]
     for result in results:
         lines.append(_row_of(result))
     for name in dict.fromkeys(result["project"] for result in results):
         before = previous(folder, name)
         if before:
-            lines += ["", f"Before, with {before['version']}:", _row_of(before)]
+            who = before.get("agents", DEFAULT)
+            other = "" if who == agents else f" and {who}"
+            lines += ["", f"Before, with {before['version']}{other}:", _row_of(before)]
     for verdict, meaning in MEANINGS.items():
         found = [result for result in results if result["verdict"] == verdict]
         if found:

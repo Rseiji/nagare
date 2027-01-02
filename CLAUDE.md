@@ -93,7 +93,7 @@ Everything goes through `nagare`, which is `scripts/nagare.py`. Each command has
 | **Settings** | |
 | `nagare configure` | Asks what is allowed in each service, and writes the settings and the hooks. Only the user can answer, in a terminal |
 | `nagare settings` | Shows every setting, and which ones are of the user |
-| `nagare agents` | Shows which agent and model does each kind of task |
+| `nagare agents [--results]` | Shows which agent and model does each kind of task, or how each one did in the runs that ended |
 | **Workflows** | |
 | `nagare start <card> --spec <file> --workflow <name> [--repository <name>]` | Creates a run. The workflows are `new-feature`, `add-feature`, `bugfix` and `example` |
 | `nagare next [<run>]` | Runs one step and stops |
@@ -112,7 +112,7 @@ Everything goes through `nagare`, which is `scripts/nagare.py`. Each command has
 | `nagare code open-pr <title> --text-file <file> [--base <branch>]` | Opens a pull request for a branch that was sent |
 | `nagare code show-pr <number>` | Shows a pull request and its checks |
 | **Development** | |
-| `python3 scripts/nagare.py benchmark [<project>...] [--times <n>] [--jobs <n>]` | Tries Nagare on small projects with real agents. Uses the subscription, and only works in the repository |
+| `python3 scripts/nagare.py benchmark [<project>...] [--times <n>] [--jobs <n>] [--agents <file>]` | Tries Nagare on small projects with real agents, and with another table of agents if given. Uses the subscription, and only works in the repository |
 
 The ones of `board` and `code` also take `--approved`, after the user said yes to an action that the rules ask about. The ones of `code` take `--folder`, if the repository is not the current folder.
 

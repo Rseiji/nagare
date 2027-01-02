@@ -23,7 +23,7 @@ An update adds what is new and keeps what you changed. A value that you never ch
 
 # Which agent does each task
 
-The script only looks up the table. No agent chooses a model. You can create an agent and use it in `tasks`. `nagare agents` shows the table in use.
+The script only looks up the table. No agent chooses a model. You can create an agent and use it in `tasks`. `nagare agents` shows the table in use, and `nagare agents --results` shows how each agent did in the runs that ended. Before you change the table, you can [try another one in the benchmark](../benchmarks/README.md#compare-agents).
 
 ## The tasks
 
@@ -56,4 +56,6 @@ The isolation, the tools, the network, and your approvals of the spec, the desig
 - The more capable agent only takes over in the second correction. With `corrections` at 1 or 0, it is never used.
 - A limit has no maximum. A high number can spend a lot before you are asked.
 - If a new version removes an agent that one of your tasks uses, the update stops until you correct it.
-- The benchmark always uses the defaults of the repository, and ignores yours.
+- The benchmark uses the defaults of the repository or the file you give it, and ignores yours.
+- In the results, a correction counts against the agent that did the work, even if the mistake was in the tests that another one wrote.
+- The results are only numbers for you to read. Nothing changes the table by itself, and with few runs they teach little.

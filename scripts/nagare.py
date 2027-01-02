@@ -14,7 +14,7 @@ from adapters.manifests import ManifestError
 from workflows import example
 from workflows.add_feature import workflow as add_feature
 from workflows.bugfix import workflow as bugfix
-from workflows.engine import board_factory, config, flow, gate, git, mcp, roster, state
+from workflows.engine import board_factory, config, flow, gate, git, mcp, results, roster, state
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
 from workflows.engine.config import SettingsError
@@ -236,6 +236,8 @@ def status(options: argparse.Namespace) -> int:
 
 
 def agents(options: argparse.Namespace) -> int:
+    if options.results:
+        return _agents_results()
     line = "{:<11}{:<9}{:<12}{:<20}{:<20}{}"
     print(line.format("Task", "Level", "Agent", "Model", "2nd correction", "From"))
     for row in roster.load(config.load()).rows():
@@ -251,6 +253,39 @@ def agents(options: argparse.Namespace) -> int:
             )
         )
     print(f"\nTo change it: {_settings_file()}")
+    return 0
+
+
+def _agents_results() -> int:
+    line = "{:<11}{:<9}{:<12}{:<20}{:>6}{:>12}{:>12}{:>10}"
+    for title, runs in (
+        ("Your projects", results.of_projects()),
+        ("Benchmark", results.of_benchmarks()),
+    ):
+        rows = results.rows(runs)
+        print(f"{title}:" if rows else f"{title}: nothing to show yet.")
+        if rows:
+            names = ("Task", "Level", "Agent", "Model", "Times", "Right", "Cost", "Time")
+            print(line.format(*names))
+        for row in rows:
+            print(
+                line.format(
+                    row.task,
+                    row.level or "-",
+                    row.agent,
+                    row.model,
+                    row.times,
+                    f"{row.right} ({row.right / row.times:.0%})",
+                    f"US$ {row.cost_usd:.2f}",
+                    f"{row.minutes:.1f} min",
+                )
+            )
+        old = results.without_tasks(runs)
+        if old:
+            print(f"Older runs left out, because they did not save the task of each agent: {old}.")
+        print()
+    print("Right: no check asked for a correction. Cost and time: the average, with corrections.")
+    print("With few times, a difference says little.")
     return 0
 
 
@@ -291,8 +326,19 @@ def benchmark(options: argparse.Namespace) -> int:
     if unknown:
         raise FlowError(f"There is no {', '.join(unknown)}. The projects are: {', '.join(known)}.")
     chosen = [known[name] for name in dict.fromkeys(options.projects)] or list(known.values())
+    table, agents = None, runner.DEFAULT
+    if options.agents:
+        table = roster.load(config.load(options.agents), options.agents)
+        changed = [
+            f"{' '.join(filter(None, (row.task, row.level)))}: {row.agent.model}"
+            for row in table.rows()
+            if row.changed
+        ]
+        agents = f"{options.agents.name} ({', '.join(changed) or 'the same as the defaults'})"
     version = setup.describe(setup.version(setup.ROOT))
-    folder, results = runner.run_all(chosen, options.times, options.jobs, version, ClaudeAgent())
+    folder, results = runner.run_all(
+        chosen, options.times, options.jobs, version, ClaudeAgent(), table, agents
+    )
     text = runner.report(folder, results, version)
     (folder / "report.txt").write_text(text + "\n", encoding="utf-8")
     print(f"\n{text}")
@@ -435,6 +481,9 @@ def _parser() -> argparse.ArgumentParser:
     command.set_defaults(command=status)
 
     command = commands.add_parser("agents", help="show which agent does each kind of task")
+    command.add_argument(
+        "--results", action="store_true", help="show how each one did in the runs that ended"
+    )
     command.set_defaults(command=agents)
 
     command = commands.add_parser("settings", help="show every setting, and which ones are yours")
@@ -446,6 +495,12 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("projects", nargs="*", metavar="project", help="all of them, if left out")
     command.add_argument("--times", type=_positive, default=1, help="how often to run each one")
     command.add_argument("--jobs", type=_positive, default=3, help="how many at the same time")
+    command.add_argument(
+        "--agents",
+        type=Path,
+        metavar="file",
+        help="try the `agents` and `tasks` of this file, in the format of the settings",
+    )
     command.set_defaults(command=benchmark)
     return parser
 

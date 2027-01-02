@@ -69,12 +69,12 @@ class Roster:
         ]
 
 
-def load(settings: dict[str, Any] | None = None) -> Roster:
-    """The table of these settings. Without them, the defaults."""
+def load(settings: dict[str, Any] | None = None, path: Path | None = None) -> Roster:
+    """The table of these settings, which came from `path`. Without them, the defaults."""
     agents, tasks = _table(config.read(config.DEFAULTS), config.DEFAULTS)
     if settings is None:
         return Roster(agents, tasks, set())
-    mine, chosen = _table(settings, config.user_file())
+    mine, chosen = _table(settings, path or config.user_file())
     changed = {
         line
         for line, name in chosen.items()

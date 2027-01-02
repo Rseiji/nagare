@@ -179,3 +179,35 @@ def test_the_command(score, monkeypatch, capsys):
     assert "pedido-impossivel" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         nagare.main(["benchmark", "--times", "0"])
+
+
+def test_another_table_of_agents_can_be_tried(score, monkeypatch, capsys, tmp_path):
+    score()
+    models = []
+
+    def record(request):
+        models.append((request.step, request.model))
+        return work(request)
+
+    monkeypatch.setattr(nagare, "ClaudeAgent", lambda: FakeAgent(record))
+    file = tmp_path / "cheap.json"
+    file.write_text('{"schemaVersion": 1, "tasks": {"design": "light"}}')
+    assert nagare.main(["benchmark", "calculadora", "--agents", str(file)]) == 0
+    assert ("design", "haiku") in models
+    assert "with cheap.json (design: haiku)" in capsys.readouterr().out
+
+    assert nagare.main(["benchmark", "calculadora"]) == 0
+    assert ("design", "opus") in models
+    shown = capsys.readouterr().out
+    assert "with the defaults" in shown
+    assert "and cheap.json (design: haiku):" in shown
+
+
+def test_a_mistake_in_the_table_spends_nothing(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(nagare, "ClaudeAgent", lambda: pytest.fail("it started"))
+    file = tmp_path / "wrong.json"
+    for text in ('{"schemaVersion": 1, "tasks": {"design": "nobody"}}', "{"):
+        file.write_text(text)
+        assert nagare.main(["benchmark", "--agents", str(file)]) == 1
+        assert str(file) in capsys.readouterr().err
+    assert nagare.main(["benchmark", "--agents", str(tmp_path / "missing.json")]) == 1

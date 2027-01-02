@@ -1,9 +1,6 @@
 """The table that says which agent does each task."""
 
 import json
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
@@ -13,8 +10,6 @@ from workflows.engine.config import SettingsError, user_file
 from workflows.engine.flow import Done, Failed, Step, Workflow, advance, first_step
 from workflows.engine.roster import LEVELS, load
 from workflows.engine.state import create_run, load_run
-
-SCRIPT = Path(__file__).parent.parent / "scripts" / "nagare.py"
 
 
 @pytest.fixture
@@ -140,22 +135,6 @@ def test_each_call_records_who_did_it(mine):
     ]
     assert kept[4][2:] == ("strong", "fable")
     assert all(call["seconds"] >= 0 for call in calls)
-
-
-@pytest.fixture
-def nagare(tmp_path):
-    (tmp_path / "spec.md").write_text("Say hello.")
-
-    def call(*arguments):
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), *arguments],
-            cwd=tmp_path,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-    return call
 
 
 START = ("start", "RSE-1", "--spec", "spec.md", "--workflow", "example")
