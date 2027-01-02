@@ -1,0 +1,141 @@
+"""GitHub with a small program in the place of `gh`. Nothing leaves the machine."""
+
+import json
+import sys
+
+import pytest
+
+from workflows.engine.github import GitHub, GitHubError
+
+# Keeps its data in a file, as GitHub would between two runs of the script.
+FAKE = """
+import json, sys
+from urllib.parse import parse_qs, urlsplit
+store = {store!r}
+data = json.load(open(store))
+_, _, _, method, path, *rest = sys.argv
+body = json.load(sys.stdin) if rest else None
+data["calls"].append([method, path])
+url = urlsplit(path)
+parts = url.path.split("/")
+if data.get("down"):
+    sys.exit("gh: Server Error (HTTP 502)")
+if path == "user":
+    answer = {{"login": "me"}}
+elif path == "user/repos":
+    name = "me/" + body["name"]
+    answer = {{**body, "full_name": name, "clone_url": "https://github.com/" + name + ".git",
+              "default_branch": "main"}}
+    data["repos"][name] = answer
+elif parts[-1] == "pulls" and method == "POST":
+    number = len(data["pulls"]) + 1
+    answer = {{"number": number, "html_url": "url/" + str(number), "state": "open",
+              "merged_at": None, "head": body["head"]}}
+    data["pulls"].append(answer)
+elif parts[-1] == "pulls":
+    head = parse_qs(url.query)["head"][0].split(":")[1]
+    answer = [pull for pull in data["pulls"] if pull["head"] == head]
+elif "pulls" in parts:
+    answer = data["pulls"][int(parts[-1]) - 1]
+else:
+    answer = data["repos"].get("/".join(parts[1:]))
+json.dump(data, open(store, "w"))
+if answer is None:
+    sys.exit("gh: Not Found (HTTP 404)")
+print(json.dumps(answer))
+"""
+
+
+class Server:
+    def __init__(self, folder):
+        self._store = folder / "store.json"
+        self._store.write_text(json.dumps({"repos": {}, "pulls": [], "calls": []}))
+        program = folder / "gh"
+        program.write_text(f"#!{sys.executable}\n" + FAKE.format(store=str(self._store)))
+        program.chmod(0o755)
+        self.github = GitHub(str(program))
+
+    @property
+    def data(self):
+        return json.loads(self._store.read_text())
+
+    def change(self, **values):
+        self._store.write_text(json.dumps({**self.data, **values}))
+
+    def count(self, method):
+        return sum(call[0] == method for call in self.data["calls"])
+
+
+@pytest.fixture
+def server(tmp_path):
+    return Server(tmp_path)
+
+
+def test_a_repository_is_private_and_created_once(server):
+    first = server.github.create_repository("app", "rse-1-1")
+    assert server.github.create_repository("app", "rse-1-1") == first
+    assert first.full_name == "me/app"
+    assert server.data["repos"]["me/app"]["private"] is True
+    assert server.count("POST") == 1
+
+
+def test_it_stops_if_the_name_is_taken(server):
+    server.github.create_repository("app", "rse-1-1")
+    with pytest.raises(GitHubError, match="already exists"):
+        server.github.create_repository("app", "rse-2-1")
+    assert server.count("POST") == 1
+
+
+def test_it_stops_if_the_repository_became_public(server):
+    server.github.create_repository("app", "rse-1-1")
+    repos = server.data["repos"]
+    repos["me/app"]["private"] = False
+    server.change(repos=repos)
+    with pytest.raises(GitHubError, match="is public"):
+        server.github.create_repository("app", "rse-1-1")
+
+
+@pytest.mark.parametrize("name", ["", "../x", "a b", "-x", "a/b"])
+def test_a_bad_name_is_refused_before_any_call(server, name):
+    with pytest.raises(GitHubError, match="not a valid"):
+        server.github.create_repository(name, "rse-1-1")
+    assert server.data["calls"] == []
+
+
+def test_a_failure_is_not_taken_for_a_missing_repository(server):
+    server.change(down=True)
+    with pytest.raises(GitHubError, match="502"):
+        server.github.create_repository("app", "rse-1-1")
+
+
+def open_one(server, branch="feat/x"):
+    return server.github.open_pull_request("me/app", branch, "main", "Title", "Body")
+
+
+def test_a_branch_gets_one_pull_request(server):
+    first = open_one(server)
+    assert open_one(server) == first
+    assert open_one(server, "feat/y").number == 2
+    assert server.count("POST") == 2
+
+
+@pytest.mark.parametrize(
+    ("changes", "state"),
+    [
+        ({"state": "open"}, "open"),
+        ({"state": "closed"}, "closed"),
+        ({"state": "closed", "merged_at": "2027-01-01T00:00:00Z"}, "merged"),
+    ],
+)
+def test_merged_is_not_the_same_as_closed(server, changes, state):
+    opened = open_one(server)
+    pulls = server.data["pulls"]
+    pulls[0].update(changes)
+    server.change(pulls=pulls)
+    assert server.github.pull_request("me/app", opened.number).state == state
+    assert open_one(server).state == state
+
+
+def test_a_missing_program_is_reported():
+    with pytest.raises(GitHubError, match="was not found"):
+        GitHub("/nowhere/gh").pull_request("me/app", 1)

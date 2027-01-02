@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
 
-The project is in early development. The engine in `workflows/engine/` can open Claude Code, but no real workflow uses it yet. Run these checks before you call a change done; GitHub runs the same ones:
+The project is in early development. The engine in `workflows/engine/` can open Claude Code and has the actions for git, GitHub and Linear, but no real workflow uses them yet. Run these checks before you call a change done; GitHub runs the same ones:
 
 ```bash
 uv run ruff format --check .
@@ -39,7 +39,7 @@ nagare/
 │   └── nagare.py             the command: start, next, run, answer and status
 ├── tests/                    tests of the engine and of the command
 └── workflows/
-    ├── engine/               steps, limits, saved state and the call to the agent
+    ├── engine/               steps, limits, saved state, agent, git, GitHub and Linear
     └── example.py            small flow with a fake agent
 ```
 
@@ -84,6 +84,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - A failed check gets at most two corrections, and the second uses a more capable model. After that, the flow stops and calls the user.
 - The script decides by what it checks itself. The agent's summary is only shown to the user.
 - The engine gives an agent the least it needs: a copy of the project, the file tools, one check command, no network and no connections. Nothing in `.git` or `.claude` may change, because it could run outside the sandbox later.
+- The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
+- The Linear key stays in `~/.config/nagare/linear.key`, readable only by the user. Never print it, log it or pass it to an agent.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval.
 
@@ -91,6 +93,10 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 
 - Nothing enforces yet that the user is the one behind `nagare answer`. The chat skill and its permission rule come in a later stage.
 - The fake agent proves the engine, not the quality of the skills.
+- The actions that write to Linear were only tested against a small fake server. Their queries follow its public schema. The ones for GitHub were also run by hand on a real private repository.
+- The script uses the user's whole `gh` login, so its limits exist only in this code.
+- A repository is recognized as ours by its description. If the user edits it before the run saves the step, the script stops as if the name were taken.
+- Linear may rewrite the Markdown it receives, so comparing a card with the saved spec can show a difference that nobody made.
 - The check command runs without network and cannot read the home folder. A tool installed there, such as `uv` or a Python it downloaded, does not work inside it yet.
 - With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.
 - What a used-up subscription looks like was inferred from the format of its events. It has not been seen in a real run.
