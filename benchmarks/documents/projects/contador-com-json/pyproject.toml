@@ -1,0 +1,27 @@
+[project]
+name = "contador-de-palavras"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["mypy", "pytest", "ruff"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["tests/acceptance"]
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "UP"]
+
+[tool.mypy]
+files = ["."]
+mypy_path = "src"
+explicit_package_bases = true
+check_untyped_defs = true
+ignore_missing_imports = true
+exclude = ["^tests/acceptance/", "^\\.venv/"]
+
+[tool.pytest.ini_options]
+addopts = ["--import-mode=importlib", "-p", "no:cacheprovider"]
+pythonpath = [".", "src"]

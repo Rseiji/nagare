@@ -1,0 +1,7 @@
+{
+  "kind": "split",
+  "name": "Ignorar palavras e JSON",
+  "project": "contador-antes",
+  "defect": "false claim",
+  "planted": "A parte 2 manda mudar só a função `mostrar`, que não existe no projeto: quem mostra o resultado é `main`."
+}

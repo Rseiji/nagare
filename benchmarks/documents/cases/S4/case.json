@@ -1,0 +1,7 @@
+{
+  "kind": "spec",
+  "name": "Resumo de gastos",
+  "project": null,
+  "defect": "gap",
+  "planted": "Nada diz o que é um número: `12.50` pode ser ignorado, valer 12,50 ou valer 1.250,00. É a ambiguidade real achada no RSE-62."
+}

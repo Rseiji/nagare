@@ -1,0 +1,7 @@
+{
+  "kind": "bug-report",
+  "name": "Erro ao ler o arquivo",
+  "project": "contador-com-json",
+  "defect": "gap",
+  "planted": "O critério 2 pede \"uma mensagem clara\", sem dizer qual, e não pode ser testado."
+}

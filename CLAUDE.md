@@ -43,6 +43,8 @@ nagare/
 │   ├── exam.py               applies an exam that no agent saw
 │   ├── program.py            what every exam uses to run the program
 │   ├── fakes.py              fake GitHub and board, also for the tests
+│   ├── reviewers.py          measures the reviewers of documents
+│   ├── documents/            the documents for that, with the planted mistakes, and the first run
 │   └── <project>/            its spec, its exam and a right solution
 ├── config/
 │   ├── README.md             what each setting is, and the weak points of the table of agents
@@ -115,6 +117,7 @@ Everything goes through `nagare`, which is `scripts/nagare.py`. Each command has
 | `nagare code show-pr <number>` | Shows a pull request and its checks |
 | **Development** | |
 | `python3 scripts/nagare.py benchmark [<project>...] [--times <n>] [--jobs <n>] [--agents <file>]` | Tries Nagare on small projects with real agents, and with another table of agents if given. Uses the subscription, and only works in the repository |
+| `python3 scripts/nagare.py benchmark --documents [<case>...] [--jobs <n>] [--agents <file>]` | Measures the reviewers of `nagare verify` with 40 documents, half of them with a planted mistake. Uses the subscription, and only works in the repository |
 
 The ones of `board` and `code` also take `--approved`, after the user said yes to an action that the rules ask about. The ones of `code` take `--folder`, if the repository is not the current folder.
 
@@ -223,7 +226,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - `nagare verify` does not know the problems of an earlier call, so it can repeat one that was already answered.
 - The reviewer only sees what was committed in `--project`. It can call false something that is true in a change without a commit.
 - The folder of the verifications keeps the documents as plain text, and is never cleaned.
-- The weak points of the benchmark are in `benchmarks/README.md`.
+- The weak points of the benchmark are in `benchmarks/README.md`, and the ones of the measure of the reviewers in `benchmarks/documents/README.md`.
+- In the only measure of the reviewers, Sonnet blocked 6 of 20 good documents. Three of the complaints were right, and three are not decided.
 - The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.
 - The sections of a spec are recognized by their order. Swapped sections pass the check.
 - The script replaces the text of the card. It keeps what was there when the run started, but an edit made during the run is lost.

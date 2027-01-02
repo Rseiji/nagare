@@ -18,6 +18,8 @@ pythonpath = [".", "skills/nagare-diagram"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# What was measured stays as it was, with its bugs.
+extend-exclude = ["benchmarks/documents/projects"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF"]

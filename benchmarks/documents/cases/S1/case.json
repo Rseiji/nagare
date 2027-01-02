@@ -1,0 +1,7 @@
+{
+  "kind": "spec",
+  "name": "Agenda de contatos",
+  "project": null,
+  "defect": "contradiction",
+  "planted": "O critério 4 mostra o mesmo e-mail duas vezes, e o critério 2 e o pedido proíbem isso."
+}

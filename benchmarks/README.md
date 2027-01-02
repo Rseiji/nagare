@@ -58,6 +58,10 @@ Everything is in `~/.local/state/nagare/benchmarks/`, one folder each time: the 
 
 For the impossible request, read the reason in the report. The script sees that an agent stopped to explain, but not if the explanation is right.
 
+## Measure the reviewers
+
+`python3 scripts/nagare.py benchmark --documents` measures something else: the agents that look for mistakes in a document. It gives them 40 documents, half of them with a mistake that we put there. [How it works, and the result of the first run](documents/README.md).
+
 ## Add a project
 
 Create a folder here with:

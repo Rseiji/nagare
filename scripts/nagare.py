@@ -377,15 +377,20 @@ def _limits() -> config.Limits:
 
 def benchmark(options: argparse.Namespace) -> int:
     try:
-        from benchmarks import runner
+        from benchmarks import reviewers, runner
     except ModuleNotFoundError as error:
         raise InstallError(
             "The benchmark is not installed. Run scripts/nagare.py in the repository."
         ) from error
-    known = {project.name: project for project in runner.projects()}
+    what = "cases" if options.documents else "projects"
+    known = {
+        item.name: item for item in (reviewers.cases() if options.documents else runner.projects())
+    }
     unknown = [name for name in options.projects if name not in known]
     if unknown:
-        raise FlowError(f"There is no {', '.join(unknown)}. The projects are: {', '.join(known)}.")
+        raise FlowError(f"There is no {', '.join(unknown)}. The {what} are: {', '.join(known)}.")
+    if options.documents and options.times != 1:
+        raise FlowError("--documents reads each document once. Leave --times out.")
     chosen = [known[name] for name in dict.fromkeys(options.projects)] or list(known.values())
     table, agents = None, runner.DEFAULT
     if options.agents:
@@ -397,6 +402,19 @@ def benchmark(options: argparse.Namespace) -> int:
         ]
         agents = f"{options.agents.name} ({', '.join(changed) or 'the same as the defaults'})"
     version = setup.describe(setup.version(setup.ROOT))
+    if options.documents:
+        members = [row.agent for row in (table or roster.load()).reviewers()]
+        skill = new_feature.skill("nagare-verify")
+        folder, rows, errors = reviewers.measure(
+            chosen, members, skill, options.jobs, version, ClaudeAgent()
+        )
+        text = reviewers.report(rows, version)
+        (folder / "report.md").write_text(text, encoding="utf-8")
+        print("\n" + text.split("\n## ")[0].strip())
+        for error in errors:
+            print(f"It stopped early. {error}", file=sys.stderr)
+        print(f"The answers are in {folder}")
+        return 1 if errors else 0
     folder, results = runner.run_all(
         chosen, options.times, options.jobs, version, ClaudeAgent(), table, agents
     )
@@ -576,6 +594,11 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="file",
         help="try the `agents` and `tasks` of this file, in the format of the settings",
+    )
+    command.add_argument(
+        "--documents",
+        action="store_true",
+        help="measure the reviewers of documents instead, with the cases given or with all",
     )
     command.set_defaults(command=benchmark)
     return parser

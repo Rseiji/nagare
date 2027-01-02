@@ -1,0 +1,7 @@
+{
+  "kind": "design",
+  "name": "Calculadora",
+  "project": null,
+  "defect": "outside the request",
+  "planted": "O design 1 inclui potência e raiz quadrada, que a spec deixa de fora."
+}

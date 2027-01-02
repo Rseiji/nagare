@@ -172,7 +172,7 @@ In the chat, give a text in Portuguese or English and ask if it looks written by
 
 **Measure Nagare**
 
-`python3 scripts/nagare.py benchmark` builds five small projects with real agents and examines each one with tests that they never saw. It only works in this repository, and it uses your subscription. See [the benchmark](benchmarks/README.md).
+`python3 scripts/nagare.py benchmark` builds five small projects with real agents and examines each one with tests that they never saw. It only works in this repository, and it uses your subscription. See [the benchmark](benchmarks/README.md). With `--documents`, it measures the agents that review documents. See [the first result](benchmarks/documents/README.md).
 
 ### Where things are
 

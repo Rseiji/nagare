@@ -1,0 +1,7 @@
+{
+  "kind": "split",
+  "name": "Resumo de gastos",
+  "project": null,
+  "defect": "gap",
+  "planted": "A parte 1 deixa a contagem de linhas ignoradas para a parte 2, e a parte 2 não a constrói. O critério 6 fica na parte 1 sem ninguém para cumpri-lo."
+}
