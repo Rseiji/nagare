@@ -12,12 +12,12 @@ from typing import Any
 
 from adapters import claude_code, claude_hooks, manifests
 from adapters.claude_code import InstallError, Report
-from workflows.engine import config, gate, state
+from workflows.engine import config, gate, roster, state
 
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/Rseiji/nagare"
 BRANCH = "main"
-PARTS = ("adapters", "agents", "config", "hooks", "rules", "scripts", "skills", "workflows")
+PARTS = ("adapters", "config", "hooks", "rules", "scripts", "skills", "workflows")
 LAUNCHER_MARK = "# Created by Nagare. An update writes this file again."
 
 
@@ -38,6 +38,7 @@ def install(windows: bool = False) -> None:
     settings, notes = config.update(
         _old_defaults(folder), config.read(ROOT / "config" / "settings.json"), mine
     )
+    roster.load(settings)
 
     command = shlex.quote(str(launcher))
     _show(folder, claude_code.install(ROOT, folder, command))
@@ -69,7 +70,7 @@ def install(windows: bool = False) -> None:
         print("\nTo choose what is allowed in each service, run `nagare configure` in a terminal.")
         print("To connect it to the board, run `nagare login` once.")
         print("Then open a new chat, in any folder, and ask to build a feature with Nagare.")
-    elif waiting := _without_rules(folder):
+    elif waiting := without_rules():
         print(f"\nThe access rules of {', '.join(waiting)} are not in use, so no workflow starts.")
         print("Run `nagare configure` in a terminal.")
 
@@ -80,8 +81,9 @@ def _old_defaults(folder: Path) -> dict[str, Any]:
     return config.read(path) if path.exists() else {}
 
 
-def _without_rules(folder: Path) -> list[str]:
-    hooks = claude_hooks.load(folder / "settings.json")
+def without_rules() -> list[str]:
+    """The services with rules that the user did not choose yet, or that changed in one place."""
+    hooks = claude_hooks.load(claude_code.settings_file())
     return [item.title for item in manifests.load() if not gate.follows(hooks, item.name)]
 
 

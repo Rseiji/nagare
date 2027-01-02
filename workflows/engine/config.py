@@ -6,7 +6,10 @@ the file of the user from it, and an update brings what is new without losing th
 
 import copy
 import json
+import math
 import re
+from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -19,11 +22,33 @@ from workflows.engine.mcp import config_folder
 DEFAULTS = Path(__file__).resolve().parents[2] / "config" / "settings.json"
 VERSION = 1
 CONNECTION = re.compile(r"[A-Za-z0-9_-]+")
-TYPES = {dict: "an object", list: "a list", str: "a text", bool: "true or false", int: "a number"}
+TYPES = {
+    dict: "an object",
+    list: "a list",
+    str: "a text",
+    bool: "true or false",
+    int: "a whole number",
+    float: "a number",
+}
+FREE = ("agents", "tasks")
+"""The user can add names here. `roster.py` checks what is inside."""
 
 
 class SettingsError(Exception):
     """The file cannot be used as it is. The message says which field is wrong."""
+
+
+@dataclass(frozen=True)
+class Limits:
+    budget_usd: float
+    """Estimated spending allowed per run. The user can allow the same amount again."""
+    corrections: int
+    review_rounds: int
+    """How often the user can ask for changes in the same pull request."""
+    reproduce_tries: int
+    """How often the user can give more details of a bug that did not appear."""
+    parts: int
+    """The most parts that a feature can have."""
 
 
 def user_file() -> Path:
@@ -41,8 +66,14 @@ def load() -> dict[str, Any]:
 
 
 def read(path: Path) -> dict[str, Any]:
+    def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        found = dict(pairs)
+        if len(found) != len(pairs):
+            raise SettingsError(f"{path}: the same name appears twice in one place.")
+        return found
+
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
     except (OSError, ValueError) as error:
         raise SettingsError(f"{path} cannot be read as JSON: {error}") from error
     if not isinstance(data, dict) or data.get("schemaVersion") != VERSION:
@@ -60,6 +91,40 @@ def save(data: dict[str, Any]) -> Path | None:
     text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     claude_code.write(path.resolve(), text.encode())
     return backup
+
+
+def limits(data: dict[str, Any] | None = None) -> Limits:
+    """The limits of these settings. Without them, the defaults."""
+    values = (data or read(DEFAULTS))["limits"]
+    return Limits(
+        values["budgetUsd"],
+        values["corrections"],
+        values["reviewRounds"],
+        values["reproduceTries"],
+        values["parts"],
+    )
+
+
+def rows(data: dict[str, Any]) -> list[tuple[str, str, bool]]:
+    """Every setting to show to the user: its place, its value and if it is not the default."""
+    defaults = dict(_leaves(read(DEFAULTS), ""))
+    return [
+        (
+            place,
+            json.dumps(value, ensure_ascii=False),
+            place not in defaults or value != defaults[place],
+        )
+        for place, value in _leaves(data, "")
+        if place != "schemaVersion"
+    ]
+
+
+def _leaves(data: dict[str, Any], place: str) -> Iterator[tuple[str, Any]]:
+    for name, value in data.items():
+        if isinstance(value, dict):
+            yield from _leaves(value, f"{place}{name}.")
+        else:
+            yield f"{place}{name}", value
 
 
 # The access rules.
@@ -121,7 +186,9 @@ def _merge(
         old = before.get(name)
         if name not in mine:
             result[name] = copy.deepcopy(new)
-            notes.append(f"{where} is new: {json.dumps(new)}")
+            notes.append(
+                f"{where} is new" + ("" if isinstance(new, dict) else f": {json.dumps(new)}")
+            )
         elif isinstance(new, dict) and isinstance(mine[name], dict):
             old = old if isinstance(old, dict) else {}
             result[name] = _merge(old, new, mine[name], f"{where}.", notes)
@@ -145,12 +212,12 @@ def _merge(
 
 
 def _fill(defaults: dict[str, Any], mine: dict[str, Any]) -> dict[str, Any]:
-    return {
-        name: _fill(value, mine.get(name, {}))
-        if isinstance(value, dict)
-        else copy.deepcopy(mine.get(name, value))
-        for name, value in defaults.items()
-    }
+    result = copy.deepcopy(defaults | mine)
+    for name, value in defaults.items():
+        # In a task, one name can take the place of an object.
+        if isinstance(value, dict) and isinstance(result[name], dict):
+            result[name] = _fill(value, result[name])
+    return result
 
 
 def _check(defaults: dict[str, Any], mine: dict[str, Any], path: Path) -> None:
@@ -163,14 +230,20 @@ def _check(defaults: dict[str, Any], mine: dict[str, Any], path: Path) -> None:
             if name not in known:
                 raise wrong(where, f"does not exist. There is: {', '.join(known)}")
             expected = type(known[name])
-            if type(value) is not expected:
+            if type(value) is not expected and (expected, type(value)) != (float, int):
                 raise wrong(where, f"must be {TYPES[expected]}")
             if expected is str and not value.strip():
                 raise wrong(where, "is empty")
-            if expected is dict:
+            if expected is dict and where not in FREE:
                 compare(known[name], value, f"{where}.")
 
     compare(defaults, mine, "")
+    for name, value in mine.get("limits", {}).items():
+        least = 1 if name == "parts" else 0
+        if name == "budgetUsd" and not (math.isfinite(value) and value > 0):
+            raise wrong("limits.budgetUsd", "must be more than 0")
+        if value < least:
+            raise wrong(f"limits.{name}", f"must be {least} or more")
     for service, rules in mine.get("access", {}).items():
         for group in GROUPS:
             if rules.get(group, DECISIONS[0]) not in DECISIONS:

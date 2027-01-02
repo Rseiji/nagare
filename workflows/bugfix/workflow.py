@@ -17,8 +17,6 @@ from workflows.engine.github import GitHub
 from workflows.new_feature import spec
 from workflows.new_feature.workflow import ask_agent, wrong_tests
 
-MAX_TRIES = 2
-"""How often the agent tries to reproduce the bug again after the user gives more details."""
 MAX_OUTPUT = 3000
 
 FIX_SCHEMA = {
@@ -164,11 +162,11 @@ class Bugfix(AddFeature):
 
     def _not_reproduced(self, context: Context, reason: str) -> Outcome:
         answers = [item for item in context.decisions if item["step"] == "reproduce"]
-        if len(answers) < MAX_TRIES:
+        if len(answers) < context.limits.reproduce_tries:
             return Ask(
                 f"The bug could not be reproduced yet.\n{reason}\n\n"
                 "Give more details in the note, such as the exact data, the command or the "
-                f"version. Tries left: {MAX_TRIES - len(answers)}.",
+                f"version. Tries left: {context.limits.reproduce_tries - len(answers)}.",
                 {"retry": "Try again, with your note", "stop": "End the run"},
                 subject=reason,
             )

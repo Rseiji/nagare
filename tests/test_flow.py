@@ -14,6 +14,7 @@ from workflows.engine.agent import (
     FakeAgent,
     Usage,
 )
+from workflows.engine.config import Limits
 from workflows.engine.flow import (
     Ask,
     Done,
@@ -273,6 +274,30 @@ def test_the_user_decides_what_happens_at_the_spending_limit():
     drive(run, workflow, FakeAgent(reply))
     assert budgets == [20.0, 5.0, 20.0]
     assert data["status"] == "done"
+
+
+def test_the_limits_of_the_user_are_used():
+    limits = Limits(budget_usd=3.0, corrections=1, review_rounds=3, reproduce_tries=2, parts=10)
+    seen, budgets = [], []
+    workflow = failing_flow(seen)
+    run = start(workflow)
+    while run.data["status"] == "ready":
+        advance(run, workflow, AGENT, limits=limits)
+    assert seen == [(0, None), (1, "red")]
+    answer(run, workflow, "stop")
+
+    def reply(request):
+        budgets.append(request.budget_usd)
+        return AgentReply("done", "ok", usage=Usage(cost_usd=3.0))
+
+    workflow = flow_of(agent_step("one"), agent_step("two"))
+    run = start(workflow)
+    for _ in range(2):
+        advance(run, workflow, FakeAgent(reply), limits=limits)
+    assert "of US$ 3.00" in run.data["question"]["text"]
+    answer(run, workflow, "continue", limits=limits)
+    advance(run, workflow, FakeAgent(reply), limits=limits)
+    assert budgets == [3.0, 3.0]
 
 
 def test_no_call_is_made_without_budget_and_the_answer_is_kept():

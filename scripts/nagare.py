@@ -14,7 +14,7 @@ from adapters.manifests import ManifestError
 from workflows import example
 from workflows.add_feature import workflow as add_feature
 from workflows.bugfix import workflow as bugfix
-from workflows.engine import board_factory, flow, gate, git, mcp, roster, state
+from workflows.engine import board_factory, config, flow, gate, git, mcp, roster, state
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
 from workflows.engine.config import SettingsError
@@ -23,7 +23,6 @@ from workflows.engine.gate import AccessError, NeedsApproval
 from workflows.engine.git import GitError
 from workflows.engine.github import GitHub, GitHubError
 from workflows.engine.mcp import McpError
-from workflows.engine.roster import RosterError
 from workflows.engine.state import Run, StateError
 from workflows.new_feature import workflow as new_feature
 
@@ -40,7 +39,6 @@ ERRORS = (
     McpError,
     SettingsError,
     InstallError,
-    RosterError,
     HooksError,
     ManifestError,
     AccessError,
@@ -175,7 +173,7 @@ def start(options: argparse.Namespace) -> int:
     workflow, _ = WORKFLOWS[options.workflow]
     spec = _read(options.spec)
     workflow.check(spec, options.repository)
-    roster.load(roster.user_file())
+    roster.load(config.load())
     gate.refuse_blocked(workflow.needs())
     run = state.create_run(
         workflow.name, options.card, spec, flow.first_step(workflow), options.repository
@@ -219,7 +217,7 @@ def answer(options: argparse.Namespace) -> int:
     with state.open_run(options.run) as run:
         workflow, _ = _workflow(run)
         note = _read(options.note_file).strip() if options.note_file else options.note
-        flow.answer(run, workflow, options.choice, note)
+        flow.answer(run, workflow, options.choice, note, _limits())
         print(f"Recorded: {options.choice}")
         _show(run)
     return 0
@@ -238,10 +236,9 @@ def status(options: argparse.Namespace) -> int:
 
 
 def agents(options: argparse.Namespace) -> int:
-    path = roster.user_file()
     line = "{:<11}{:<9}{:<12}{:<20}{:<20}{}"
     print(line.format("Task", "Level", "Agent", "Model", "2nd correction", "From"))
-    for row in roster.load(path).rows():
+    for row in roster.load(config.load()).rows():
         origin = "yours" if row.changed else "Nagare"
         print(
             line.format(
@@ -253,8 +250,33 @@ def agents(options: argparse.Namespace) -> int:
                 origin,
             )
         )
-    print(f"\nYour choices: {path}{'' if path.exists() else ' (it does not exist)'}")
+    print(f"\nTo change it: {_settings_file()}")
     return 0
+
+
+def settings(options: argparse.Namespace) -> int:
+    data = config.load()
+    # It also checks the table, which is not checked with the rest.
+    roster.load(data)
+    rows = config.rows(data)
+    width = max(len(place) for place, _, _ in rows)
+    for place, value, changed in rows:
+        print(f"{place:<{width}}  {'yours ' if changed else 'Nagare'}  {value}")
+    print(f"\nTo change them: {_settings_file()}")
+    print("For `access`, use `nagare configure`, which also writes the hooks.")
+    waiting = setup.without_rules()
+    if waiting:
+        print(f"The access rules of {', '.join(waiting)} are not in use. Run `nagare configure`.")
+    return 0
+
+
+def _settings_file() -> str:
+    path = config.user_file()
+    return f"{path}{'' if path.exists() else ' (it does not exist)'}"
+
+
+def _limits() -> config.Limits:
+    return config.limits(config.load())
 
 
 def benchmark(options: argparse.Namespace) -> int:
@@ -306,12 +328,13 @@ def _advance(run: Run) -> None:
     workflow, agent = _workflow(run)
     place = flow.position(run, workflow)
     # Read again in each step, and before it starts, so a mistake in the file spends nothing.
-    table = roster.load(roster.user_file())
+    data = config.load()
+    table, limits = roster.load(data), config.limits(data)
     before = len(run.data["history"])
     if run.data["status"] not in (*state.FINISHED, "waiting") and place:
         print(f"[{place.number}/{place.total}] {place.step.title}: {place.step.description}")
         sys.stdout.flush()
-    flow.advance(run, workflow, agent, table)
+    flow.advance(run, workflow, agent, table, limits)
     for entry in run.data["history"][before:]:
         if entry["event"] == "interrupted":
             print("      It was interrupted before, so it ran again from the start.")
@@ -347,7 +370,7 @@ def _show(run: Run) -> None:
         print(
             f"Agents: {len(data['calls'])} calls, {total['input']} tokens in, "
             f"{total['cached']} from cache, {total['output']} out, "
-            f"about US$ {flow.spent(run):.2f} of {flow.budget(run):.2f}"
+            f"about US$ {flow.spent(run):.2f} of {flow.budget(run, _limits()):.2f}"
         )
 
 
@@ -413,6 +436,9 @@ def _parser() -> argparse.ArgumentParser:
 
     command = commands.add_parser("agents", help="show which agent does each kind of task")
     command.set_defaults(command=agents)
+
+    command = commands.add_parser("settings", help="show every setting, and which ones are yours")
+    command.set_defaults(command=settings)
 
     command = commands.add_parser(
         "benchmark", help="try Nagare on small projects, with real agents (uses the subscription)"

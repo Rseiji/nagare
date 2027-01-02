@@ -22,7 +22,6 @@ def source(tmp_path):
     copy = tmp_path / "source"
     for name in (
         "adapters",
-        "agents",
         "config",
         "hooks",
         "rules",
@@ -74,7 +73,7 @@ def test_it_works_without_the_repository(source, folder):
         assert done.returncode == 0, done.stderr
     assert "rse-1-1: done" in done.stdout
     assert json.loads((home / ".config" / "nagare" / "settings.json").read_text())["board"]
-    mine = home / ".config" / "nagare" / "agents.json"
+    mine = home / ".config" / "nagare" / "settings.json"
     mine.write_text('{"schemaVersion": 1, "tasks": {"fix": "light"}}')
     shown = run(nagare, "agents", home=home).stdout
     assert ["fix", "-", "light", "haiku", "sonnet", "yours"] in map(str.split, shown.splitlines())

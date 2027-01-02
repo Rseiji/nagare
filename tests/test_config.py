@@ -46,7 +46,7 @@ def test_every_service_has_its_access_in_the_defaults():
     ("changes", "message"),
     [
         ({"schemaVersion": 2}, "schemaVersion"),
-        ({"bord": {}}, "'bord' does not exist. There is: schemaVersion, board, access"),
+        ({"bord": {}}, "'bord' does not exist. There is: schemaVersion, board, access, agents"),
         ({"board": "linear"}, "'board' must be an object"),
         ({"board": {"states": {"working": " "}}}, "'board.states.working' is empty"),
         ({"access": {"jira": {}}}, "'access.jira' does not exist"),
@@ -54,6 +54,12 @@ def test_every_service_has_its_access_in_the_defaults():
         ({"access": {"linear": {"enabled": 1}}}, "'access.linear.enabled' must be true or false"),
         ({"access": {"linear": {"connections": ["a|.*"]}}}, "'access.linear.connections' has"),
         ({"access": {"linear": {"connections": [1]}}}, "'access.linear.connections' has"),
+        ({"limits": {"corrections": 1.5}}, "'limits.corrections' must be a whole number"),
+        ({"limits": {"corrections": -1}}, "'limits.corrections' must be 0 or more"),
+        ({"limits": {"parts": 0}}, "'limits.parts' must be 1 or more"),
+        ({"limits": {"budgetUsd": 0}}, "'limits.budgetUsd' must be more than 0"),
+        ({"limits": {"budgetUsd": float("inf")}}, "'limits.budgetUsd' must be more than 0"),
+        ({"limits": {"budgetUsd": True}}, "'limits.budgetUsd' must be a number"),
     ],
 )
 def test_a_mistake_says_where_it_is(changes, message):
@@ -111,6 +117,15 @@ def test_without_the_old_defaults_every_choice_stays():
 def test_a_name_with_a_mistake_is_not_removed_in_silence():
     with pytest.raises(SettingsError, match="'bord' does not exist"):
         config.update(DEFAULTS, DEFAULTS, changed(bord={}))
+
+
+def test_an_update_keeps_the_agents_of_the_user():
+    mine = changed(tasks__build="careful", agents__careful={"model": "opus", "stronger": None})
+    after = changed(agents__light={"model": "new", "stronger": "standard"})
+    found, notes = config.update(DEFAULTS, after, mine)
+    assert found["agents"]["careful"] == mine["agents"]["careful"]
+    assert found["tasks"]["build"] == "careful"
+    assert notes == ['agents.light.model follows the new default: "new"']
 
 
 def test_saving_keeps_what_was_there():
