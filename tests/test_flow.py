@@ -6,7 +6,14 @@ import crash_flow
 import pytest
 
 from workflows import example
-from workflows.engine.agent import AgentReply, FakeAgent, Usage
+from workflows.engine.agent import (
+    AgentError,
+    AgentPaused,
+    AgentReply,
+    BudgetReached,
+    FakeAgent,
+    Usage,
+)
 from workflows.engine.flow import (
     Ask,
     Done,
@@ -22,7 +29,7 @@ from workflows.engine.flow import (
 from workflows.engine.state import create_run, load_run
 
 AGENT = FakeAgent(
-    lambda request: AgentReply("done", "ok", usage=Usage("fake", 100, 20, 0.5)),
+    lambda request: AgentReply("done", "ok", usage=Usage(100, 0, 20, 0.5)),
 )
 
 
@@ -191,6 +198,99 @@ def test_usage_is_recorded_even_if_the_step_breaks():
     drive(run, workflow)
     (call,) = load_run(run.id).data["calls"]
     assert (call["step"], call["input_tokens"], call["cost_usd"]) == ("work", 100, 0.5)
+
+
+def agent_step(name="work", **options):
+    def work(context):
+        return Done({"said": context.ask_agent("do it", **options).summary})
+
+    return step(name, work)
+
+
+def test_the_second_correction_uses_a_more_capable_model():
+    models = []
+
+    def reply(request):
+        models.append(request.model)
+        return AgentReply("done", "ok")
+
+    workflow = flow_of(
+        agent_step("write", level="simple"),
+        step("check", lambda context: Failed("red"), corrected_by="write"),
+    )
+    drive(start(workflow), workflow, FakeAgent(reply))
+    assert models == ["haiku", "haiku", "sonnet"]
+
+
+def raising(*errors):
+    """Fail once with each error, then work."""
+    left = list(errors)
+
+    def reply(request):
+        if left:
+            raise left.pop(0)
+        return AgentReply("done", "ok", usage=Usage(cost_usd=1.0))
+
+    return FakeAgent(reply)
+
+
+def test_a_used_up_subscription_pauses_without_a_correction():
+    workflow = flow_of(agent_step())
+    run = start(workflow)
+    agent = raising(AgentPaused("no usage left"))
+    data = drive(run, workflow, agent)
+    assert (data["status"], data["message"]) == ("paused", "no usage left")
+    advance(run, workflow, agent)
+    assert (data["status"], data["corrections"]) == ("done", {})
+
+
+def test_a_failed_call_is_recorded_and_can_be_repeated():
+    workflow = flow_of(agent_step())
+    run = start(workflow)
+    agent = raising(AgentError("too slow", Usage(cost_usd=0.25)))
+    data = drive(run, workflow, agent)
+    assert data["status"] == "error"
+    assert [(call["outcome"], call["cost_usd"]) for call in data["calls"]] == [("AgentError", 0.25)]
+    advance(run, workflow, agent)
+    assert data["status"] == "done"
+
+
+def test_the_user_decides_what_happens_at_the_spending_limit():
+    budgets = []
+
+    def reply(request):
+        budgets.append(request.budget_usd)
+        if len(budgets) == 2:
+            raise BudgetReached("limit", Usage(cost_usd=5.0))
+        return AgentReply("done", "ok", usage=Usage(cost_usd=15.0))
+
+    workflow = flow_of(agent_step("one"), agent_step("two"))
+    run = start(workflow)
+    data = drive(run, workflow, FakeAgent(reply))
+    assert (data["status"], data["step"]) == ("waiting", "two")
+    assert list(data["question"]["options"]) == ["continue", "stop"]
+    answer(run, workflow, "continue")
+    drive(run, workflow, FakeAgent(reply))
+    assert budgets == [20.0, 5.0, 20.0]
+    assert data["status"] == "done"
+
+
+def test_no_call_is_made_without_budget_and_the_answer_is_kept():
+    def work(context):
+        if context.answer is None:
+            return Ask("Go?", {"yes": "go"})
+        context.ask_agent("do it")
+        return Done({"answer": context.answer.choice})
+
+    workflow = flow_of(step("work", work))
+    run = start(workflow)
+    run.data["budget_usd"] = 0
+    drive(run, workflow)
+    answer(run, workflow, "yes")
+    data = drive(run, workflow)
+    assert (data["status"], data["calls"]) == ("waiting", [])
+    answer(run, workflow, "continue")
+    assert drive(run, workflow)["results"] == {"work": {"answer": "yes"}}
 
 
 def test_a_step_removed_from_the_workflow_is_reported():

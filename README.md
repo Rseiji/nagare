@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a local setup where coding agents take a feature from an approved spec to reviewed pull requests, within limits you define.
 
-**Status:** early development. The engine that runs the steps works with a fake agent. Real agents, GitHub and Linear are not connected yet.
+**Status:** early development. The engine runs the steps and can open Claude Code in isolation, but the real workflow does not exist yet. GitHub and Linear are not connected.
 
 ## Why "Nagare"
 
@@ -20,7 +20,7 @@ It also describes the intent: work moves through a fixed sequence of steps. A sc
 
 ## Entry points
 
-The command is `scripts/nagare.py`. It needs Python 3.12 on Linux, macOS or WSL, and nothing else. For now it only runs an example, which spends no tokens:
+The command is `scripts/nagare.py`. It needs Python 3.12 on Linux or WSL. Real agents will also need Claude Code, `bubblewrap` and `socat`. For now it only runs an example, which spends no tokens:
 
 ```bash
 echo "Say hello." > /tmp/spec.md
@@ -48,7 +48,7 @@ The hooks come after the workflow. Their first files are already here:
 
 ## Using the repository
 
-The first workflow builds a new feature in a new repository. Only its engine exists so far. This is how you will use it:
+The first workflow builds a new feature in a new repository. Only the engine and the call to the agent exist so far. This is how you will use it:
 
 1. **Ask:** describe the feature in the chat, starting from a Linear card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.

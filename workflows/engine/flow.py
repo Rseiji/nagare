@@ -6,13 +6,26 @@ something outside the run folder must first check whether it already exists.
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any
 
-from workflows.engine.agent import Agent, AgentReply, AgentRequest
+from workflows.engine.agent import (
+    Agent,
+    AgentError,
+    AgentPaused,
+    AgentReply,
+    AgentRequest,
+    BudgetReached,
+    Level,
+    Usage,
+    model_for,
+)
 from workflows.engine.state import FINISHED, Run
 
 MAX_CORRECTIONS = 2
+BUDGET_USD = 20.0
+"""Estimated spending allowed per run. The user can allow the same amount again."""
 
 
 class FlowError(Exception):
@@ -97,23 +110,59 @@ class Context:
     def result(self, step: str) -> dict[str, Any]:
         return self._run.data["results"][step]
 
-    def ask_agent(self, prompt: str) -> AgentReply:
-        """Call the agent and record what it used, even if the step fails later."""
-        request = AgentRequest(self._step, prompt, self.correction, self.feedback)
-        reply = self._agent.run(request)
-        usage = reply.usage
+    def ask_agent(
+        self,
+        prompt: str,
+        level: Level = "medium",
+        workspace: Path | None = None,
+        can_edit: bool = False,
+        check_command: str | None = None,
+        data_schema: dict[str, Any] | None = None,
+    ) -> AgentReply:
+        """Call the agent and record what it used, even if the call or the step fails."""
+        left = budget(self._run) - spent(self._run)
+        if left <= 0:
+            raise BudgetReached("There is nothing left to spend.")
+        request = AgentRequest(
+            step=self._step,
+            prompt=prompt,
+            model=model_for(level, self.correction),
+            workspace=workspace,
+            can_edit=can_edit,
+            check_command=check_command,
+            data_schema=data_schema,
+            correction=self.correction,
+            feedback=self.feedback,
+            budget_usd=left,
+        )
+        try:
+            reply = self._agent.run(request)
+        except AgentError as error:
+            self._record(request, error.usage, type(error).__name__, [])
+            raise
+        self._record(request, reply.usage, reply.status, reply.denied)
+        return reply
+
+    def _record(self, request: AgentRequest, usage: Usage, outcome: str, denied: list[str]) -> None:
         self._run.data["calls"].append(
             {
-                "step": self._step,
-                "correction": self.correction,
-                "model": usage.model,
-                "input_tokens": usage.input_tokens,
-                "output_tokens": usage.output_tokens,
-                "cost_usd": usage.cost_usd,
+                "step": request.step,
+                "correction": request.correction,
+                "model": request.model,
+                "outcome": outcome,
+                "denied": denied,
+                **asdict(usage),
             }
         )
         self._run.save()
-        return reply
+
+
+def budget(run: Run) -> float:
+    return run.data.get("budget_usd", BUDGET_USD)
+
+
+def spent(run: Run) -> float:
+    return sum(call["cost_usd"] for call in run.data["calls"])
 
 
 @dataclass(frozen=True)
@@ -173,6 +222,13 @@ def advance(run: Run, workflow: Workflow, agent: Agent) -> None:
     try:
         outcome = step.action(Context(run, step.name, agent))
         _check(outcome)
+    except AgentPaused as error:
+        outcome = Pause(str(error))
+    except BudgetReached:
+        data["running"] = False
+        _ask_for_budget(run, step)
+        run.save()
+        return
     except Exception as error:
         data.update(status="error", running=False, message=f"{type(error).__name__}: {error}")
         run.log("error", step=step.name, message=data["message"])
@@ -199,7 +255,9 @@ def answer(run: Run, workflow: Workflow, choice: str, note: str | None = None) -
     if question["kind"] == "step":
         data["answer"] = {"choice": choice, "note": note}
     elif choice == "stop":
-        _stop(run, note or "Stopped after a failed check.")
+        _stop(run, note or "Stopped by the user.")
+    elif question["kind"] == "budget":
+        data["budget_usd"] = spent(run) + BUDGET_USD
     else:
         steps = workflow.steps(data["results"])
         step = steps[_index(steps, data["step"])]
@@ -261,6 +319,17 @@ def _ask(
     question = {"kind": kind, "text": text, "options": options, "error": error}
     run.data.update(status="waiting", question=question)
     run.log("asked", step=step.name, question=text)
+
+
+def _ask_for_budget(run: Run, step: Step) -> None:
+    _ask(
+        run,
+        step,
+        "budget",
+        f"{step.title} reached the spending limit. This run used about US$ {spent(run):.2f} "
+        f"of US$ {budget(run):.2f}, by estimate.",
+        {"continue": f"Allow about US$ {BUDGET_USD:.2f} more", "stop": "End the run"},
+    )
 
 
 def _stop(run: Run, reason: str) -> None:

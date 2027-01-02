@@ -2,13 +2,21 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
 
-The project is in early development. The engine in `workflows/engine/` works with a fake agent. Run these checks before you call a change done; GitHub runs the same ones:
+The project is in early development. The engine in `workflows/engine/` can open Claude Code, but no real workflow uses it yet. Run these checks before you call a change done; GitHub runs the same ones:
 
 ```bash
 uv run ruff format --check .
 uv run ruff check .
 uv run pytest
 ```
+
+Some tests open the real Claude Code and use the subscription, so they are skipped by default. Run them when you change `claude.py` and after every update of Claude Code:
+
+```bash
+NAGARE_REAL_AGENT=1 uv run pytest tests/test_claude_real.py
+```
+
+They need Linux or WSL, with `bubblewrap` and `socat` installed.
 
 The engine uses only the Python 3.12 standard library. Ruff and pytest are for development.
 
@@ -31,7 +39,7 @@ nagare/
 │   └── nagare.py             the command: start, next, run, answer and status
 ├── tests/                    tests of the engine and of the command
 └── workflows/
-    ├── engine/               steps, limits, saved state and the agent interface
+    ├── engine/               steps, limits, saved state and the call to the agent
     └── example.py            small flow with a fake agent
 ```
 
@@ -74,6 +82,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Final rules are written directly in each tool's hooks file. There is no separate permissions file and no runtime command that evaluates them.
 - Agents opened by the script read, edit, test and lint only inside an isolated copy of the project. Commits, GitHub, pull requests and Linear belong to the script.
 - A failed check gets at most two corrections, and the second uses a more capable model. After that, the flow stops and calls the user.
+- The script decides by what it checks itself. The agent's summary is only shown to the user.
+- The engine gives an agent the least it needs: a copy of the project, the file tools, one check command, no network and no connections. Nothing in `.git` or `.claude` may change, because it could run outside the sandbox later.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval.
 
@@ -81,6 +91,10 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 
 - Nothing enforces yet that the user is the one behind `nagare answer`. The chat skill and its permission rule come in a later stage.
 - The fake agent proves the engine, not the quality of the skills.
+- The check command runs without network and cannot read the home folder. A tool installed there, such as `uv` or a Python it downloaded, does not work inside it yet.
+- With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.
+- What a used-up subscription looks like was inferred from the format of its events. It has not been seen in a real run.
+- A call that passes the time limit records no usage, so the spending total is lower than the real one.
 - An agent call that was interrupted is repeated, and what the lost call used may not be recorded.
 - The state folder keeps the spec, errors and answers as plain text. Only the user's account can read it, but it may hold private data.
 

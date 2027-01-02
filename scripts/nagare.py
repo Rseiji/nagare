@@ -132,12 +132,14 @@ def _show(run: Run) -> None:
         for choice, meaning in data["question"]["options"].items():
             print(f"  nagare answer {run.id} {choice}  ({meaning})")
     if data["calls"]:
-        tokens_in = sum(call["input_tokens"] for call in data["calls"])
-        tokens_out = sum(call["output_tokens"] for call in data["calls"])
-        cost = sum(call["cost_usd"] for call in data["calls"])
+        total = {
+            kind: sum(call[f"{kind}_tokens"] for call in data["calls"])
+            for kind in ("input", "cached", "output")
+        }
         print(
-            f"Agents: {len(data['calls'])} calls, {tokens_in} tokens in, "
-            f"{tokens_out} out, about US$ {cost:.2f}"
+            f"Agents: {len(data['calls'])} calls, {total['input']} tokens in, "
+            f"{total['cached']} from cache, {total['output']} out, "
+            f"about US$ {flow.spent(run):.2f} of {flow.budget(run):.2f}"
         )
 
 
