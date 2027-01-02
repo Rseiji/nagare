@@ -75,5 +75,6 @@ Create a folder here with:
 - A comparison of agents needs many runs. With one or two, the difference may be only chance.
 - The autopilot never asks for changes and approves the spec without reading it. The chat, the interview, and the real GitHub and board are not tested.
 - The exam looks at what the program does, and not at the quality of its code.
+- When a spec here changes, the results from before are not comparable. The report still shows the last one, without a warning.
 - The exam can have a mistake. When it fails, look at the failed test before you blame Nagare.
 - Time depends on how many projects run together, and the cost is an estimate.
