@@ -17,7 +17,7 @@ from workflows.engine import state
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/Rseiji/nagare"
 BRANCH = "main"
-PARTS = ("adapters", "scripts", "skills", "workflows")
+PARTS = ("adapters", "agents", "scripts", "skills", "workflows")
 LAUNCHER_MARK = "# Created by Nagare. An update writes this file again."
 
 

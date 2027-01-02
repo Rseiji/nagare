@@ -73,7 +73,7 @@ It builds one feature in a new repository, from a Linear card to the last merge.
 | Parts in a feature | 10 |
 | Each call of an agent | 30 minutes |
 | Spending in a run | About US$ 20, by estimate. Then it asks if it can spend more |
-| Model of each part | Haiku, Sonnet or Opus, by the level of the part |
+| Model of each part | By its level, in [the table of agents](../../agents/README.md) |
 
 ## Weak points
 

@@ -16,7 +16,7 @@ def approve_spec(context: Context) -> Outcome:
 
 
 def implement(context: Context) -> Outcome:
-    reply = context.ask_agent(context.spec)
+    reply = context.ask_agent(context.spec, "build")
     return Done(reply.data)
 
 

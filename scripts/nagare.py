@@ -12,11 +12,12 @@ from adapters.claude_code import InstallError
 from workflows import example
 from workflows.add_feature import workflow as add_feature
 from workflows.bugfix import workflow as bugfix
-from workflows.engine import flow, linear, mcp, state
+from workflows.engine import flow, linear, mcp, roster, state
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
 from workflows.engine.flow import FlowError, Workflow
 from workflows.engine.mcp import McpError
+from workflows.engine.roster import RosterError
 from workflows.engine.state import Run, StateError
 from workflows.new_feature import workflow as new_feature
 
@@ -32,7 +33,7 @@ def main(arguments: list[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
         return options.command(options)
-    except (StateError, FlowError, McpError, InstallError) as error:
+    except (StateError, FlowError, McpError, InstallError, RosterError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
@@ -68,6 +69,7 @@ def start(options: argparse.Namespace) -> int:
     workflow, _ = WORKFLOWS[options.workflow]
     spec = _read(options.spec)
     workflow.check(spec, options.repository)
+    roster.load(roster.user_file())
     run = state.create_run(
         workflow.name, options.card, spec, flow.first_step(workflow), options.repository
     )
@@ -121,6 +123,26 @@ def status(options: argparse.Namespace) -> int:
     return 0
 
 
+def agents(options: argparse.Namespace) -> int:
+    path = roster.user_file()
+    line = "{:<11}{:<9}{:<12}{:<20}{:<20}{}"
+    print(line.format("Task", "Level", "Agent", "Model", "2nd correction", "From"))
+    for row in roster.load(path).rows():
+        origin = "yours" if row.changed else "Nagare"
+        print(
+            line.format(
+                row.task,
+                row.level or "-",
+                row.agent.name,
+                row.agent.model,
+                row.second.model,
+                origin,
+            )
+        )
+    print(f"\nYour choices: {path}{'' if path.exists() else ' (it does not exist)'}")
+    return 0
+
+
 def benchmark(options: argparse.Namespace) -> int:
     try:
         from benchmarks import runner
@@ -169,11 +191,13 @@ def _workflow(run: Run) -> tuple[Workflow, Agent]:
 def _advance(run: Run) -> None:
     workflow, agent = _workflow(run)
     place = flow.position(run, workflow)
+    # Read again in each step, and before it starts, so a mistake in the file spends nothing.
+    table = roster.load(roster.user_file())
     before = len(run.data["history"])
     if run.data["status"] not in (*state.FINISHED, "waiting") and place:
         print(f"[{place.number}/{place.total}] {place.step.title}: {place.step.description}")
         sys.stdout.flush()
-    flow.advance(run, workflow, agent)
+    flow.advance(run, workflow, agent, table)
     for entry in run.data["history"][before:]:
         if entry["event"] == "interrupted":
             print("      It was interrupted before, so it ran again from the start.")
@@ -264,6 +288,9 @@ def _parser() -> argparse.ArgumentParser:
     command = commands.add_parser("status", help="show a run, or list all of them")
     command.add_argument("run", nargs="?")
     command.set_defaults(command=status)
+
+    command = commands.add_parser("agents", help="show which agent does each kind of task")
+    command.set_defaults(command=agents)
 
     command = commands.add_parser(
         "benchmark", help="try Nagare on small projects, with real agents (uses the subscription)"

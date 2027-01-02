@@ -5,6 +5,7 @@ something outside the run folder must first check whether it already exists.
 """
 
 import json
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -20,8 +21,8 @@ from workflows.engine.agent import (
     BudgetReached,
     Level,
     Usage,
-    model_for,
 )
+from workflows.engine.roster import WITH_LEVELS, Member, Roster, load
 from workflows.engine.state import FINISHED, Run
 
 MAX_CORRECTIONS = 2
@@ -97,10 +98,11 @@ class Answer:
 class Context:
     """What a step can see and use."""
 
-    def __init__(self, run: Run, step: str, agent: Agent):
+    def __init__(self, run: Run, step: str, agent: Agent, roster: Roster | None = None):
         self._run = run
         self._step = step
         self._agent = agent
+        self._roster = roster or load()
 
     @property
     def card(self) -> str:
@@ -174,23 +176,29 @@ class Context:
     def result(self, step: str) -> dict[str, Any]:
         return self._run.data["results"][step]
 
+    def agent_for(self, task: str, level: Level = "medium") -> Member:
+        """Who does this kind of task, before any correction."""
+        return self._roster.choose(task, level)
+
     def ask_agent(
         self,
         prompt: str,
+        task: str,
         level: Level = "medium",
         workspace: Path | None = None,
         can_edit: bool = False,
         check_command: str | None = None,
         data_schema: dict[str, Any] | None = None,
     ) -> AgentReply:
-        """Call the agent and record what it used, even if the call or the step fails."""
+        """Call the agent of this kind of task. What it used is recorded, even after an error."""
         left = budget(self._run) - spent(self._run)
         if left <= 0:
             raise BudgetReached("There is nothing left to spend.")
+        member = self._roster.choose(task, level, self.correction)
         request = AgentRequest(
             step=self._step,
             prompt=prompt,
-            model=model_for(level, self.correction),
+            model=member.model,
             workspace=workspace,
             can_edit=can_edit,
             check_command=check_command,
@@ -199,17 +207,33 @@ class Context:
             feedback=self.feedback,
             budget_usd=left,
         )
+        who = {
+            "task": task,
+            "level": level if task in WITH_LEVELS else None,
+            "agent": member.name,
+        }
+        started = time.monotonic()
         try:
             reply = self._agent.run(request)
         except AgentError as error:
-            self._record(request, error.usage, type(error).__name__, [])
+            who["seconds"] = round(time.monotonic() - started, 1)
+            self._record(request, who, error.usage, type(error).__name__, [])
             raise
-        self._record(request, reply.usage, reply.status, reply.denied)
+        who["seconds"] = round(time.monotonic() - started, 1)
+        self._record(request, who, reply.usage, reply.status, reply.denied)
         return reply
 
-    def _record(self, request: AgentRequest, usage: Usage, outcome: str, denied: list[str]) -> None:
+    def _record(
+        self,
+        request: AgentRequest,
+        who: dict[str, Any],
+        usage: Usage,
+        outcome: str,
+        denied: list[str],
+    ) -> None:
         self._run.data["calls"].append(
             {
+                **who,
                 "step": request.step,
                 "correction": request.correction,
                 "model": request.model,
@@ -268,8 +292,12 @@ def position(run: Run, workflow: Workflow) -> Position | None:
     return Position(steps[index], index + 1, len(steps))
 
 
-def advance(run: Run, workflow: Workflow, agent: Agent) -> None:
-    """Run the current step once and save what happened."""
+def advance(run: Run, workflow: Workflow, agent: Agent, roster: Roster | None = None) -> None:
+    """Run the current step once and save what happened.
+
+    Without a `roster`, the one of the repository is used, and not the choices of the user.
+    """
+    roster = roster or load()
     data = run.data
     if data["status"] in FINISHED:
         raise FlowError(f"{run.id} is already {data['status']}.")
@@ -286,7 +314,7 @@ def advance(run: Run, workflow: Workflow, agent: Agent) -> None:
     run.save()
 
     try:
-        outcome = step.action(Context(run, step.name, agent))
+        outcome = step.action(Context(run, step.name, agent, roster))
         _check(outcome)
     except AgentPaused as error:
         outcome = Pause(str(error))

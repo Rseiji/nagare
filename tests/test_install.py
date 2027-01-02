@@ -20,7 +20,7 @@ ROOT = Path(__file__).parent.parent
 def source(tmp_path):
     """A copy of the repository, so a test can change or delete it."""
     copy = tmp_path / "source"
-    for name in ("adapters", "scripts", "skills", "workflows"):
+    for name in ("adapters", "agents", "scripts", "skills", "workflows"):
         shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("__pycache__"))
     return copy
 
@@ -64,6 +64,11 @@ def test_it_works_without_the_repository(source, folder):
         done = run(nagare, *arguments, home=home)
         assert done.returncode == 0, done.stderr
     assert "rse-1-1: done" in done.stdout
+    (home / ".config" / "nagare").mkdir(parents=True)
+    mine = home / ".config" / "nagare" / "agents.json"
+    mine.write_text('{"schemaVersion": 1, "tasks": {"fix": "light"}}')
+    shown = run(nagare, "agents", home=home).stdout
+    assert ["fix", "-", "light", "haiku", "sonnet", "yours"] in map(str.split, shown.splitlines())
     (home / "x.json").write_text('{"title": "T", "boxes": [{"id": "a", "text": "A"}]}')
     draw = folder / "skills" / "nagare-diagram" / "draw.py"
     assert "x.svg" in run(draw, "x.json", home=home).stdout

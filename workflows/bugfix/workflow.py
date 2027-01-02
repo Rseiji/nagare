@@ -124,7 +124,7 @@ class Bugfix(AddFeature):
         reply = ask_agent(
             context,
             prompt,
-            "medium",
+            "reproduce",
             "project",
             can_edit=True,
             check_command=self._project.command,
@@ -225,7 +225,7 @@ class Bugfix(AddFeature):
         reply = ask_agent(
             context,
             prompt,
-            "medium",
+            "fix",
             "project",
             can_edit=True,
             check_command=self._project.command,

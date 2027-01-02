@@ -86,6 +86,10 @@ nagare answer rse-1-1 approve
 nagare run
 ```
 
+**Choose who does each task**
+
+`nagare agents` shows which model does each kind of task. To change one, write it in `~/.config/nagare/agents.json`, which no update touches. See [the table of agents](agents/README.md).
+
 **Draw something**
 
 In the chat, ask for a drawing, such as "draw how the login works". You get an image and a file that you can edit in [excalidraw.com](https://excalidraw.com). Nothing is sent to Excalidraw.

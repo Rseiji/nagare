@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from workflows.engine import git
-from workflows.engine.agent import MODELS, AgentReply, Level
+from workflows.engine.agent import AgentReply, Level
 from workflows.engine.flow import (
     Ask,
     Context,
@@ -24,6 +24,7 @@ from workflows.engine.flow import (
 )
 from workflows.engine.github import GitHub, PullRequest
 from workflows.engine.linear import Linear, connect
+from workflows.engine.roster import LEVELS
 from workflows.new_feature import spec
 from workflows.new_feature.python_project import PythonProject, bad_library
 
@@ -86,7 +87,7 @@ SPLIT_SCHEMA = {
                     "title": _TEXT,
                     "description": _TEXT,
                     "criteria": {"type": "array", "minItems": 1, "items": {"type": "integer"}},
-                    "level": {"enum": list(MODELS)},
+                    "level": {"enum": list(LEVELS)},
                     "reason": _TEXT,
                 },
                 "required": ["title", "description", "criteria", "level", "reason"],
@@ -320,7 +321,7 @@ class NewFeature:
     def design(self, context: Context) -> Outcome:
         prompt = f"{self._skill(context, 'nagare-design')}\n\n# The approved spec\n\n{context.spec}"
         folder = self._design_folder(context)
-        reply = ask_agent(context, prompt, "complex", folder, data_schema=DESIGN_SCHEMA)
+        reply = ask_agent(context, prompt, "design", folder, data_schema=DESIGN_SCHEMA)
         if not isinstance(reply, AgentReply):
             return reply
         if len(reply.data["options"]) != 2 or reply.data["recommended"] not in (1, 2):
@@ -375,7 +376,7 @@ class NewFeature:
     def base(self, context: Context) -> Outcome:
         self._start_branch(context, _base_branch(context))
         prompt = self._task(context, "nagare-base")
-        reply = self._ask_to_edit(context, prompt, "medium")
+        reply = self._ask_to_edit(context, prompt, "base")
         if not isinstance(reply, AgentReply):
             return reply
         return Done({"notes": reply.summary}, reply.summary)
@@ -401,7 +402,7 @@ class NewFeature:
     def split(self, context: Context) -> Outcome:
         prompt = self._task(context, "nagare-split")
         self._show_base(context)
-        reply = ask_agent(context, prompt, "complex", "project", data_schema=SPLIT_SCHEMA)
+        reply = ask_agent(context, prompt, "split", "project", data_schema=SPLIT_SCHEMA)
         if not isinstance(reply, AgentReply):
             return reply
         parts = reply.data["parts"]
@@ -409,8 +410,9 @@ class NewFeature:
         if error:
             return Failed(error)
         lines = [
-            f"{number}. {part['title']} ({part['level']}, {MODELS[part['level']]})"
+            f"{number}. {part['title']} ({part['level']}, {model})"
             for number, part in enumerate(parts, start=1)
+            for model in [context.agent_for("build", part["level"]).model]
         ]
         return Done({"parts": parts}, "The parts:\n      " + "\n      ".join(lines))
 
@@ -428,7 +430,7 @@ class NewFeature:
                 context.run_id,
                 f"part-{number}",
                 part["title"],
-                spec.part_text(part, criteria, MODELS[part["level"]]),
+                spec.part_text(part, criteria, context.agent_for("build", part["level"]).model),
             )
             cards.append({"code": card.code, "url": card.url})
         return Done({"cards": cards}, "Created " + ", ".join(card["code"] for card in cards))
@@ -471,7 +473,7 @@ class NewFeature:
             f"{self._task(context, 'nagare-acceptance')}\n\n{_part_text(context, number)}\n\n"
             f"Write the tests of the criteria {numbers} in `{file}`."
         )
-        reply = ask_agent(context, prompt, "medium", copy.name, can_edit=True)
+        reply = ask_agent(context, prompt, "tests", copy.name, part["level"], can_edit=True)
         if not isinstance(reply, AgentReply):
             return reply
         path = copy / file
@@ -493,7 +495,9 @@ class NewFeature:
                 return Redo(f"The user accepted a change: {change}", f"part-{number}-tests")
         self._start_branch(context, _part_branch(context, number))
         prompt = f"{self._task(context, 'nagare-implement')}\n\n{_part_text(context, number)}"
-        reply = self._ask_to_edit(context, prompt, _part(context, number)["level"], building=True)
+        reply = self._ask_to_edit(
+            context, prompt, "build", _part(context, number)["level"], building=True
+        )
         if not isinstance(reply, AgentReply):
             return reply
         return Done({"notes": reply.summary}, reply.summary)
@@ -617,13 +621,19 @@ class NewFeature:
         git.start_branch(context.folder("project"), branch, self._repository(context)["main"])
 
     def _ask_to_edit(
-        self, context: Context, prompt: str, level: Level, building: bool = False
+        self,
+        context: Context,
+        prompt: str,
+        task: str,
+        level: Level = "medium",
+        building: bool = False,
     ) -> AgentReply | Outcome:
         return ask_agent(
             context,
             prompt,
-            level,
+            task,
             "project",
+            level,
             building=building,
             can_edit=True,
             check_command=self._project.command,
@@ -750,8 +760,9 @@ def wrong_tests(text: str, criteria: list[int]) -> str | None:
 def ask_agent(
     context: Context,
     prompt: str,
-    level: Level,
+    task: str,
     folder: str,
+    level: Level = "medium",
     building: bool = False,
     **options: Any,
 ) -> AgentReply | Outcome:
@@ -761,7 +772,7 @@ def ask_agent(
             return Stop(context.answer.note or "Stopped by the user.")
         if context.answer.note:
             prompt += f"\n\n# The user answered\n\n{context.answer.note}"
-    reply = context.ask_agent(prompt, level, context.folder(folder), **options)
+    reply = context.ask_agent(prompt, task, level, context.folder(folder), **options)
     return reply if reply.status == "done" else _ask_about(reply, building)
 
 

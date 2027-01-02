@@ -34,6 +34,9 @@ nagare/
 ├── adapters/
 │   ├── claude_code.py        copies Nagare to the folder of Claude Code
 │   └── setup.py              install and update
+├── agents/
+│   ├── README.md             the format, and how the user changes it
+│   └── agents.json           which agent does each kind of task, by default
 ├── benchmarks/
 │   ├── README.md             what it measures, and how to add a project
 │   ├── runner.py             builds the projects, with an autopilot, and writes the report
@@ -48,7 +51,7 @@ nagare/
 │   ├── template.json         starting point for a new integration
 │   └── integrations/         one manifest per service, such as linear.json
 ├── scripts/
-│   └── nagare.py             the only command: install, update, login, start, next, run, answer, status and benchmark
+│   └── nagare.py             the only command: install, update, login, start, next, run, answer, status, agents and benchmark
 ├── skills/                   how the chat and the agents do each step. A tool that only one skill uses is in its folder
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
@@ -72,7 +75,6 @@ Planned, not created yet. Create a folder only when its first real file exists:
 
 | Folder | Purpose |
 | :- | :- |
-| `agents/` | One Markdown file per agent role |
 | `instructions/` | Universal rules, copied to the user's machine |
 
 When you add, move or remove a folder, update this section in the same change.
@@ -120,6 +122,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - In `add_feature`, an old test or a setting only changes after the user sees the difference and accepts it. The approval is for that exact change.
 - `add_feature` inherits from `NewFeature`. Change a shared step there, and keep here only what is different.
 - In `bugfix`, no fix starts before the script sees a test fail because of the bug and the user confirms it.
+- The script chooses the agent of each task, in the table of `agents/agents.json`. An agent never chooses a model. A new call says its kind of task, and a new kind goes in `TASKS`, in the table and in its README.
+- The choices of the user are in `~/.config/nagare/agents.json`. The table can only change who does a task, and never the isolation, the limits or the approvals.
 - There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script. The exception is a tool that serves only one skill, such as `draw.py` in `skills/nagare-diagram/`: it stays in the folder of the skill, and uses only the Python standard library.
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
 - A diagram only appears when the user asks. The chat says what is in it, and the code decides the places.
@@ -143,6 +147,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The size of the text in a diagram is an estimate, so a box can be wider than its text.
 - `nagare-rules-check` depends on `/doctor prompt-audit`, which belongs to Claude Code and can change in an update. Only the user can start it.
 - The weak points of `add-feature` and `bugfix` are in the README of each one. The benchmark does not cover them yet.
+- The weak points of the table of agents are in `agents/README.md`.
 - The weak points of the benchmark are in `benchmarks/README.md`.
 - The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.
 - The sections of a spec are recognized by their order. Swapped sections pass the check.
