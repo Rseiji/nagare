@@ -202,12 +202,12 @@ def test_two_commands_renew_the_access_only_once(server, access, file):
 
 def test_an_access_that_ended_asks_for_a_login(mcp, file):
     change(file, ends_at=0, refresh_token="old")
-    with pytest.raises(McpError, match="py login"):
+    with pytest.raises(McpError, match="nagare login"):
         mcp.call("UpdateIssue", {})
 
 
 def test_the_file_must_exist_and_be_private(access, file, tmp_path):
-    with pytest.raises(McpError, match="py login"):
+    with pytest.raises(McpError, match="nagare login"):
         Access("Linear", "http://127.0.0.1:1", tmp_path / "other.json").token()
     file.chmod(0o644)
     with pytest.raises(McpError, match="chmod 600"):

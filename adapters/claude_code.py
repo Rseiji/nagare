@@ -20,7 +20,11 @@ PROGRAM = "nagare"
 RECORD = f"{PROGRAM}/installed.json"
 COMMAND_MARK = "{{nagare}}"
 
-ASK_RULES = ["Bash(*nagare.py*answer*)", "PowerShell(*nagare.py*answer*)"]
+ASK_RULES = [
+    f"{tool}(*{name}*answer*)"
+    for tool in ("Bash", "PowerShell")
+    for name in ("nagare ", "nagare.py")
+]
 """Only the user decides, so Claude Code asks for a click before it records an answer."""
 
 
@@ -64,7 +68,7 @@ def install(source: Path, folder: Path, command: str, program: bool = True) -> R
         if path.is_file() and path.read_bytes() == content:
             continue
         keep(name)
-        _write(path, content)
+        write(path, content)
         report.written.append(name)
     for name in sorted(before.keys() - files.keys()):
         if (folder / name).is_file():
@@ -77,7 +81,7 @@ def install(source: Path, folder: Path, command: str, program: bool = True) -> R
         settings.save()
         report.written.append("settings.json")
     record = {name: _digest(content) for name, content in files.items()}
-    _write(folder / RECORD, (json.dumps(record, indent=2) + "\n").encode())
+    write(folder / RECORD, (json.dumps(record, indent=2) + "\n").encode())
     return report
 
 
@@ -93,7 +97,9 @@ def _skills(source: Path, command: str) -> dict[str, bytes]:
 
 
 def _program(source: Path) -> dict[str, bytes]:
-    paths = [source / "scripts" / "nagare.py", *sorted((source / "workflows").rglob("*.py"))]
+    paths = [source / "scripts" / "nagare.py"]
+    for name in ("adapters", "workflows"):
+        paths += sorted((source / name).rglob("*.py"))
     return {f"{PROGRAM}/{path.relative_to(source).as_posix()}": path.read_bytes() for path in paths}
 
 
@@ -144,10 +150,10 @@ class _Settings:
 
     def save(self) -> None:
         text = json.dumps(self._data, indent=2, ensure_ascii=False) + "\n"
-        _write(self._path.resolve(), text.encode())
+        write(self._path.resolve(), text.encode())
 
 
-def _write(path: Path, content: bytes) -> None:
+def write(path: Path, content: bytes) -> None:
     """Replace the file in one move, so a crash never leaves half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.nagare-tmp")
