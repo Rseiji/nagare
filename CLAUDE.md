@@ -120,7 +120,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - In `add_feature`, an old test or a setting only changes after the user sees the difference and accepts it. The approval is for that exact change.
 - `add_feature` inherits from `NewFeature`. Change a shared step there, and keep here only what is different.
 - In `bugfix`, no fix starts before the script sees a test fail because of the bug and the user confirms it.
-- There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script. The exception is a tool that serves only one skill, such as `draw.py` in `skills/nagare-diagram/`: it stays in the folder of the skill, and uses only the Python standard library.
+- There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script. The exception is a tool that serves only one skill, such as `draw.py` in `skills/nagare-diagram/` and `measure.py` in `skills/nagare-rules-check/`: it stays in the folder of the skill, and uses only the Python standard library.
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
 - A diagram only appears when the user asks. The chat says what is in it, and the code decides the places.
 - There is one adapter per agent tool, in Python, in `adapters/`.
@@ -141,6 +141,9 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The image is an SVG, because Python alone cannot draw text in a PNG. Some programs do not show it.
 - The diagrams run with the Python of the machine where the chat is. On Windows, it may not be installed.
 - The size of the text in a diagram is an estimate, so a box can be wider than its text.
+- The check of the rules estimates the tokens by the number of letters. It does not see plugins, company settings or the limits of Claude Code for the list of skills.
+- What loads in each session follows the documentation of Claude Code of January 2027. A new version can change it, and then `measure.py` is wrong without a warning.
+- If a rule is useful is the opinion of the agent. A short set of rules is not proof of a better result.
 - The weak points of `add-feature` and `bugfix` are in the README of each one. The benchmark does not cover them yet.
 - The weak points of the benchmark are in `benchmarks/README.md`.
 - The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.

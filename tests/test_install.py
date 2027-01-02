@@ -176,6 +176,7 @@ def test_another_chat_can_use_the_program_of_this_machine(source, folder):
     # The tools of the skills go too, but not the program.
     assert not [name for name in found if name.startswith("nagare/") and name.endswith(".py")]
     assert "skills/nagare-diagram/draw.py" in found
+    assert "skills/nagare-rules-check/measure.py" in found
 
 
 # The command, with install and update.
