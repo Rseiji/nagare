@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from adapters import setup
 from adapters.claude_code import InstallError
 from workflows import example
+from workflows.add_feature import workflow as add_feature
 from workflows.engine import flow, linear, mcp, state
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
@@ -20,6 +21,7 @@ from workflows.new_feature import workflow as new_feature
 
 WORKFLOWS: dict[str, tuple[Workflow, Agent]] = {
     "new-feature": (new_feature.WORKFLOW, ClaudeAgent()),
+    "add-feature": (add_feature.WORKFLOW, ClaudeAgent()),
     "example": (example.WORKFLOW, example.AGENT),
 }
 
@@ -238,7 +240,7 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("card", help="card code, such as RSE-16")
     command.add_argument("--spec", type=Path, required=True, help="file with the spec")
     command.add_argument("--workflow", choices=WORKFLOWS, required=True)
-    command.add_argument("--repository", help="name of the new repository")
+    command.add_argument("--repository", help="the new one, or the one that already exists")
     command.set_defaults(command=start)
 
     command = commands.add_parser("next", help="run one step and stop")

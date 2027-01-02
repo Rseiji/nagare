@@ -108,6 +108,35 @@ def test_a_failure_is_not_taken_for_a_missing_repository(server):
         server.github.create_repository("app", "rse-1-1")
 
 
+def existing(**values):
+    url = "https://github.com/team/app.git"
+    answer = {"full_name": "team/app", "clone_url": url, "default_branch": "dev", "private": False}
+    return {"team/app": {**answer, "permissions": {"push": True}, **values}}
+
+
+def test_an_existing_repository_is_found_and_not_changed(server):
+    server.change(repos={**existing(), "me/app": existing()["team/app"]})
+    found = server.github.find_repository("team/app")
+    assert (found.full_name, found.default_branch, found.private) == ("team/app", "dev", False)
+    server.github.find_repository("app")
+    assert server.data["calls"][-1] == ["GET", "repos/me/app"]
+    assert server.count("GET") == len(server.data["calls"])
+
+
+@pytest.mark.parametrize(
+    ("repos", "message"),
+    [
+        ({}, "was not found"),
+        (existing(archived=True), "is archived"),
+        (existing(permissions={"push": False}), "cannot write"),
+    ],
+)
+def test_a_repository_that_cannot_be_used_is_refused(server, repos, message):
+    server.change(repos=repos)
+    with pytest.raises(GitHubError, match=message):
+        server.github.find_repository("team/app")
+
+
 def open_one(server, branch="feat/x"):
     return server.github.open_pull_request("me/app", branch, "main", "Title", "Body")
 

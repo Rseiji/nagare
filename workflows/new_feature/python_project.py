@@ -115,10 +115,7 @@ class PythonProject:
         for library in libraries:
             if bad_library(library):
                 raise ProjectError(f"'{library}' is not a plain package name.")
-        # The agent cannot read the home folder, so its Python must live outside it.
-        python = Path(self._python).resolve()
-        if not python.is_file() or python.is_relative_to(Path.home()):
-            raise ProjectError(f"The projects need a Python outside the home folder, not {python}.")
+        python = usable_python(self._python)
         text = PYPROJECT.format(
             name=json.dumps(re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")),
             libraries=json.dumps(to_install(libraries)),
@@ -128,10 +125,10 @@ class PythonProject:
         (folder / "pyproject.toml").write_text(text, encoding="utf-8")
         (folder / ".gitignore").write_text(IGNORE, encoding="utf-8")
         if not (folder / ".venv").exists():
-            _uv(folder, "venv", "--quiet", "--python", str(python))
+            uv(folder, "venv", "--quiet", "--python", str(python))
         # --no-build refuses packages that would run their own code to install.
-        _uv(folder, "lock", "--quiet", "--no-build")
-        _uv(folder, "sync", "--quiet", "--locked", "--no-build", "--link-mode", "copy")
+        uv(folder, "lock", "--quiet", "--no-build")
+        uv(folder, "sync", "--quiet", "--locked", "--no-build", "--link-mode", "copy")
 
     def check(self, folder: Path, extra: dict[str, str] | None = None) -> str | None:
         """Check a clean copy of what would be committed. Return what is wrong, if anything.
@@ -148,24 +145,41 @@ class PythonProject:
         )
         if formatted.code != 0:
             return formatted.output[-4000:]
-        with tempfile.TemporaryDirectory(prefix="check-", dir=folder.parent) as name:
-            copy = Path(name).resolve()
-            for file in git.files(folder):
-                (copy / file).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(folder / file, copy / file, follow_symlinks=False)
-            for file, text in (extra or {}).items():
-                (copy / file).parent.mkdir(parents=True, exist_ok=True)
-                (copy / file).write_text(text, encoding="utf-8")
-            result = sandbox.run(self.command.split(), copy, {copy / ".venv": environment})
+        result = run_in_copy(folder, self.command.split(), extra)
         return None if result.code == 0 else result.output[-4000:]
 
 
-def _uv(folder: Path, *arguments: str) -> None:
+def usable_python(program: str) -> Path:
+    """The agent cannot read the home folder, so its Python must live outside it."""
+    python = Path(program).resolve()
+    if not python.is_file() or python.is_relative_to(Path.home()):
+        raise ProjectError(f"The projects need a Python outside the home folder, not {python}.")
+    return python
+
+
+def run_in_copy(
+    folder: Path, command: list[str], extra: dict[str, str] | None = None
+) -> sandbox.Result:
+    """Run a command, isolated, in a copy that only has what would be committed."""
+    with tempfile.TemporaryDirectory(prefix="check-", dir=folder.parent) as name:
+        copy = Path(name).resolve()
+        for file in git.files(folder):
+            (copy / file).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(folder / file, copy / file, follow_symlinks=False)
+        for file, text in (extra or {}).items():
+            (copy / file).parent.mkdir(parents=True, exist_ok=True)
+            (copy / file).write_text(text, encoding="utf-8")
+        return sandbox.run(command, copy, {copy / ".venv": folder / ".venv"})
+
+
+def uv(folder: Path, *arguments: str, configured: bool = False) -> None:
+    """Run uv. Only with `configured` it follows the settings that the project has for it."""
     home = str(Path.home() / ".local" / "bin" / "uv")
     program = shutil.which("uv") or shutil.which(home)
     if program is None:
         raise ProjectError("'uv' was not found on this machine.")
-    command = [program, "--no-config", *arguments]
+    command = [program, *([] if configured else ["--no-config"]), "--no-python-downloads"]
+    command += arguments
     try:
         done = subprocess.run(
             command, cwd=folder, capture_output=True, text=True, timeout=600, check=False

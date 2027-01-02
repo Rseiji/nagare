@@ -95,6 +95,41 @@ def restore(folder: Path, paths: tuple[str, ...]) -> list[str]:
     return sorted({*(name for name in added if not _is_bytecode(name)), *changed})
 
 
+def ignore(folder: Path, patterns: list[str]) -> None:
+    """Keep files out of the commits of this copy, without changing the project."""
+    path = folder / ".git" / "info" / "exclude"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("\n".join(patterns) + "\n", encoding="utf-8")
+
+
+def current_commit(folder: Path) -> str:
+    return _git(folder, "rev-parse", "HEAD")
+
+
+def changes(folder: Path, since: str) -> dict[str, str]:
+    """Every file that is different from a commit, with A for added, D for deleted or M."""
+    _git(folder, "add", "--all")
+    listed = _git(folder, "diff", "--cached", "--no-renames", "--name-status", "-z", since)
+    fields = [field for field in listed.split("\0") if field]
+    return dict(zip(fields[1::2], fields[::2], strict=True))
+
+
+def difference(folder: Path, since: str, names: list[str]) -> str:
+    """What changed in these files, as `changes` found them."""
+    options = ["--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"]
+    return _git(folder, "--literal-pathspecs", "diff", *options, since, "--", *names)
+
+
+def put_back(folder: Path, since: str, names: list[str]) -> None:
+    """Make these files as they were in a commit. The ones it did not have are removed."""
+    found = changes(folder, since)
+    for name in names:
+        if found.get(name) == "A":
+            (folder / name).unlink(missing_ok=True)
+        else:
+            _git(folder, "--literal-pathspecs", "checkout", "--quiet", since, "--", name)
+
+
 def _is_bytecode(name: str) -> bool:
     path = Path(name)
     return path.suffix == ".pyc" and path.parent.name == "__pycache__"

@@ -269,6 +269,7 @@ def writes(name="app.py", text="x = 1\n", summary="wrote it"):
     """An agent that writes a file in its copy."""
 
     def reply(request):
+        (request.workspace / name).parent.mkdir(parents=True, exist_ok=True)
         (request.workspace / name).write_text(text)
         return AgentReply("done", summary)
 
