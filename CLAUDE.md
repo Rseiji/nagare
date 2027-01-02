@@ -79,6 +79,42 @@ Create a folder only when its first real file exists.
 
 When you add, move or remove a folder, update this section in the same change.
 
+## Commands
+
+Everything goes through `nagare`, which is `scripts/nagare.py`. Each command has `--help`. When you add, change or remove one, update this map in the same change.
+
+| Command | What it does |
+| :- | :- |
+| **Installation** | |
+| `nagare install [--windows]` | Installs this copy of the repository. Only works in the repository |
+| `nagare update [--from <folder>]` | Installs what is in `main` on GitHub, or in a folder |
+| `nagare login` | Connects to the board, in the browser |
+| **Settings** | |
+| `nagare configure` | Asks what is allowed in each service, and writes the settings and the hooks. Only the user can answer, in a terminal |
+| `nagare settings` | Shows every setting, and which ones are of the user |
+| `nagare agents` | Shows which agent and model does each kind of task |
+| **Workflows** | |
+| `nagare start <card> --spec <file> --workflow <name> [--repository <name>]` | Creates a run. The workflows are `new-feature`, `add-feature`, `bugfix` and `example` |
+| `nagare next [<run>]` | Runs one step and stops |
+| `nagare run [<run>]` | Runs steps until the end, or until the user is needed |
+| `nagare answer <run> <choice> [--note <text>] [--note-file <file>]` | Records a decision of the user. It takes only one of the two notes, and needs their click |
+| `nagare status [<run>]` | Shows a run, or lists all of them |
+| **Board** | |
+| `nagare board search <text>` | Finds cards by words |
+| `nagare board show <card>` | Shows a card and its comments |
+| `nagare board create <title> --project <name> --text-file <file>` | Creates a card |
+| `nagare board edit <card> [--title <title>] [--text-file <file>]` | Changes the title, or replaces the whole text |
+| `nagare board move <card> <state>` | Puts a card in another state |
+| `nagare board comment <card> --text-file <file>` | Comments on a card |
+| **Code** | |
+| `nagare code push` | Sends the branch of the folder. Never forces |
+| `nagare code open-pr <title> --text-file <file> [--base <branch>]` | Opens a pull request for a branch that was sent |
+| `nagare code show-pr <number>` | Shows a pull request and its checks |
+| **Development** | |
+| `python3 scripts/nagare.py benchmark [<project>...] [--times <n>] [--jobs <n>]` | Tries Nagare on small projects with real agents. Uses the subscription, and only works in the repository |
+
+The ones of `board` and `code` also take `--approved`, after the user said yes to an action that the rules ask about. The ones of `code` take `--folder`, if the repository is not the current folder.
+
 ## Working rules
 
 - Do not turn a design into code unless the user asks for the implementation. Answering a design question is not that request.
