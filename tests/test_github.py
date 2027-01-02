@@ -5,7 +5,8 @@ import sys
 
 import pytest
 
-from workflows.engine.github import GitHub, GitHubError
+from workflows.engine.gate import AccessError
+from workflows.engine.github import CREATES, NEEDS, GitHub, GitHubError
 
 # Keeps its data in a file, as GitHub would between two runs of the script.
 FAKE = """
@@ -30,13 +31,17 @@ elif path == "user/repos":
 elif parts[-1] == "pulls" and method == "POST":
     number = len(data["pulls"]) + 1
     answer = {{"number": number, "html_url": "url/" + str(number), "state": "open",
-              "merged_at": None, "head": body["head"]}}
+              "merged_at": None, **body}}
     data["pulls"].append(answer)
 elif parts[-1] == "pulls":
     head = parse_qs(url.query)["head"][0].split(":")[1]
     answer = [pull for pull in data["pulls"] if pull["head"] == head]
 elif "pulls" in parts:
-    answer = data["pulls"][int(parts[-1]) - 1]
+    answer = {{**data["pulls"][int(parts[-1]) - 1], "head": {{"sha": "abc"}}}}
+elif parts[-1] == "check-runs":
+    assert parts[-2] == "abc"
+    answer = {{"check_runs": [{{"name": "lint", "status": "completed", "conclusion": "failure"}},
+                             {{"name": "tests", "status": "in_progress", "conclusion": None}}]}}
 else:
     answer = data["repos"].get("/".join(parts[1:]))
 json.dump(data, open(store, "w"))
@@ -53,7 +58,15 @@ class Server:
         program = folder / "gh"
         program.write_text(f"#!{sys.executable}\n" + FAKE.format(store=str(self._store)))
         program.chmod(0o755)
-        self.github = GitHub(str(program))
+        self.checked = []
+        self.blocked = None
+        self.github = GitHub(str(program), self._check)
+
+    def _check(self, service, action):
+        assert ("github", action) in (*NEEDS, *CREATES) and service == "github"
+        self.checked.append(action)
+        if action == self.blocked:
+            raise AccessError(action)
 
     @property
     def data(self):
@@ -165,6 +178,33 @@ def test_merged_is_not_the_same_as_closed(server, changes, state):
     assert open_one(server).state == state
 
 
+def test_the_details_have_the_checks(server):
+    found = server.github.details("me/app", open_one(server).number)
+    assert (found.title, found.body) == ("Title", "Body")
+    assert found.checks == {"lint": "failure", "tests": "in_progress"}
+
+
 def test_a_missing_program_is_reported():
     with pytest.raises(GitHubError, match="was not found"):
+        GitHub("/nowhere/gh", lambda service, action: None).pull_request("me/app", 1)
+
+
+def test_every_call_is_checked_first(server):
+    server.github.create_repository("app", "rse-1-1")
+    server.github.pull_request("me/app", open_one(server).number)
+    assert len(server.checked) == len(server.data["calls"])
+    used = {("github", action) for action in server.checked}
+    assert used == {need for need in (*NEEDS, *CREATES) if not need[1].startswith("git_")}
+
+
+def test_what_is_blocked_does_not_reach_github(server):
+    server.blocked = "create_pull_request"
+    with pytest.raises(AccessError):
+        open_one(server)
+    assert server.count("POST") == 0
+
+
+def test_without_a_rule_github_is_not_called(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    with pytest.raises(AccessError, match="nagare configure"):
         GitHub("/nowhere/gh").pull_request("me/app", 1)

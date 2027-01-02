@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "name": "github",
+  "title": "GitHub",
+  "description": "Reads and changes repositories, issues and pull requests, and sends code. The names that start with git_ are only from Nagare.",
+  "detect": {
+    "type": "mcp",
+    "server": "https://api.githubcopilot.com",
+    "requiredTools": [
+      "pull_request_read",
+      "merge_pull_request"
+    ]
+  },
+  "terminal": {
+    "programs": [
+      "gh"
+    ],
+    "addresses": [
+      "api.github.com"
+    ]
+  },
+  "actions": {
+    "read": [
+      "git_fetch",
+      "get_me",
+      "get_team_members",
+      "get_teams",
+      "get_commit",
+      "get_file_blame",
+      "get_file_contents",
+      "get_latest_release",
+      "get_release_by_tag",
+      "get_tag",
+      "get_repository_tree",
+      "list_branches",
+      "list_commits",
+      "list_releases",
+      "list_repository_collaborators",
+      "list_tags",
+      "list_pull_requests",
+      "pull_request_read",
+      "search_code",
+      "search_commits",
+      "search_repositories",
+      "search_pull_requests",
+      "search_issues",
+      "search_users",
+      "get_label",
+      "issue_read",
+      "list_issue_fields",
+      "list_issue_types",
+      "list_issues",
+      "actions_get",
+      "actions_list",
+      "get_job_logs"
+    ],
+    "write": [
+      "git_push",
+      "create_repository",
+      "create_branch",
+      "create_pull_request",
+      "update_pull_request",
+      "add_comment_to_pending_review",
+      "add_reply_to_pull_request_comment",
+      "add_issue_comment",
+      "issue_write",
+      "sub_issue_write"
+    ],
+    "delete": [
+      "delete_file",
+      "delete_repository",
+      "merge_pull_request"
+    ]
+  },
+  "defaults": {
+    "enabled": true,
+    "read": "allow",
+    "write": "allow",
+    "delete": "deny"
+  }
+}

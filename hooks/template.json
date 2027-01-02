@@ -1,11 +1,16 @@
 {
   "schemaVersion": 1,
-  "name": "nome-do-servico",
-  "title": "Nome do serviço",
-  "description": "O que o agente pode fazer neste serviço.",
+  "name": "service-name",
+  "title": "Name of the service",
+  "description": "What the chat can do in this service.",
   "detect": {
     "type": "mcp",
+    "server": "https://mcp.example.com",
     "requiredTools": []
+  },
+  "terminal": {
+    "programs": [],
+    "addresses": []
   },
   "actions": {
     "read": [],

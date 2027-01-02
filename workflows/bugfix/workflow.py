@@ -12,7 +12,9 @@ from workflows.add_feature.workflow import AddFeature
 from workflows.engine import git
 from workflows.engine.agent import AgentReply
 from workflows.engine.flow import Ask, Context, Done, Failed, Outcome, Redo, Step, Stop, Workflow
+from workflows.engine.github import NEEDS as GITHUB_NEEDS
 from workflows.engine.github import GitHub
+from workflows.engine.linear import NEEDS as LINEAR_NEEDS
 from workflows.engine.linear import Linear, connect
 from workflows.new_feature import spec
 from workflows.new_feature.workflow import FINISHED, WAITING, WORKING, ask_agent, wrong_tests
@@ -36,7 +38,7 @@ class Bugfix(AddFeature):
     _project: Project
 
     def workflow(self) -> Workflow:
-        return Workflow("bugfix", self._steps, add_feature.check)
+        return Workflow("bugfix", self._steps, add_feature.check, (*LINEAR_NEEDS, *GITHUB_NEEDS))
 
     def _steps(self, results: dict[str, Any]) -> list[Step]:
         return [

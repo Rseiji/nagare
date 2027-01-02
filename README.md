@@ -26,7 +26,7 @@ This repository is only the source. Install it on your machine, and it works in 
 python3 scripts/nagare.py install
 ```
 
-After that, everything is done with one command, `nagare`. The installation copies the skills to `~/.claude/skills`, the program to `~/.claude/nagare` and the command to `~/.local/bin`, and adds to `~/.claude/settings.json` the rule that asks for your click before an answer is recorded. What you already have there stays, and your own changes to Nagare's files go to a backup in `~/.claude/nagare/backups`. Nothing installed depends on this repository, so you can move it or delete it.
+After that, everything is done with one command, `nagare`. The installation copies the skills to `~/.claude/skills`, the program to `~/.claude/nagare` and the command to `~/.local/bin`, and adds to `~/.claude/settings.json` the rules that ask for your click before an answer is recorded, before an action that you want to approve, and before Claude edits that file. It also copies Nagare's rules for Claude to `~/.claude/rules`. What you already have there stays, and your own changes to Nagare's files go to a backup in `~/.claude/nagare/backups`. Nothing installed depends on this repository, so you can move it or delete it.
 
 To bring what was merged into `main` to your machine, run `nagare update`, or ask for it in the chat. It downloads the newest version from GitHub. To try something before the merge, use your own copy of the repository:
 
@@ -36,7 +36,7 @@ nagare update --from ~/nagare
 
 If you use WSL and open Claude Code on Windows, such as in the desktop app, add `--windows` to the installation. Updates remember it. The skills also go to the `.claude` of your Windows user, and the program keeps running in WSL.
 
-It needs Python 3.12 on Linux or WSL. The workflows also need Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. Run `nagare login` once to connect it to Linear, in the browser.
+It needs Python 3.12 on Linux or WSL. The workflows also need Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. Run `nagare configure` once to choose what is allowed in Linear and GitHub, and `nagare login` to connect to it, in the browser.
 
 ### The commands
 
@@ -47,6 +47,7 @@ You can type them in any terminal. In practice, the chat runs most of them for y
 | Command | What it does | When to use it |
 | :- | :- | :- |
 | `nagare update` | Downloads what was merged into `main`, shows the new commits and installs them | After each merge. `--from <folder>` uses a local copy instead |
+| `nagare configure` | Asks what is allowed in each service: reading, writing and deleting. It can also leave the chat only with the `nagare` command. Shows the choice of now, and keeps a backup | Once, and when you want to change it. Only you can answer, in a terminal |
 | `nagare login` | Opens the browser to connect Nagare to Linear | Once, and again if the access is lost |
 | `python3 scripts/nagare.py install` | Installs this copy of the repository | Only the first time |
 
@@ -86,6 +87,31 @@ nagare answer rse-1-1 approve
 nagare run
 ```
 
+**Use the board**
+
+| Command | What it does |
+| :- | :- |
+| `nagare board search "login error"` | Finds cards |
+| `nagare board show RSE-16` | Shows a card and its comments |
+| `nagare board create "Title" --project Nagare --text-file card.md` | Creates a card |
+| `nagare board move RSE-16 "In Review"` | Puts a card in another state |
+| `nagare board edit RSE-16 --title "New" --text-file card.md` | Changes the title, the text or both. The new text replaces the old one |
+| `nagare board comment RSE-16 --text-file note.md` | Comments on a card |
+
+**Use GitHub**
+
+| Command | What it does |
+| :- | :- |
+| `nagare code push` | Sends the branch of the folder. It never forces, and never writes to `main` or `develop` |
+| `nagare code open-pr "Title" --text-file pr.md` | Opens a pull request for a branch that was sent |
+| `nagare code show-pr 17` | Shows a pull request and its checks |
+
+They work in the current folder, or in the one you give with `--folder`.
+
+Before each action in Linear or GitHub, here and in the workflows, Nagare checks the rules you chose in `nagare configure`. They are hooks in the `settings.json` of Claude Code, which applies them to the chat too. If an action is blocked or has no rule, Nagare refuses it. If your choice was to be asked, a workflow stops with a question, and a `board` or `code` command needs `--approved`, which asks for your click in the chat.
+
+`nagare configure` also asks how the chat can use each service. If you choose only `nagare`, Claude's own connection to it is blocked, and so are `gh` and `curl` to it, in all your projects. It starts as no, because `nagare` does not have a command for everything yet. This is not a full barrier: a command written in another way can get through.
+
 **Choose who does each task**
 
 `nagare agents` shows which model does each kind of task. To change one, write it in `~/.config/nagare/agents.json`, which no update touches. See [the table of agents](agents/README.md).
@@ -112,11 +138,14 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-bug-report`](skills/nagare-bug-report/SKILL.md), [`skills/nagare-reproduce`](skills/nagare-reproduce/SKILL.md) and [`skills/nagare-fix`](skills/nagare-fix/SKILL.md): how the chat writes a bug report, and how agents reproduce the bug and fix it.
 - [`skills/nagare-update`](skills/nagare-update/SKILL.md): how the chat updates Nagare when you ask.
 
-The hooks come after the workflow. Their first files are already here:
+The access rules come from these files:
 
-- [`hooks/integrations/linear.json`](hooks/integrations/linear.json): what an agent may do in Linear.
+- [`hooks/integrations/linear.json`](hooks/integrations/linear.json): the actions of Linear, and what Nagare suggests for them.
+- [`hooks/integrations/github.json`](hooks/integrations/github.json): the same for GitHub. Merging is blocked, like deleting.
 - [`hooks/template.json`](hooks/template.json): the starting point for a new integration.
-- [`config/claude-code.settings.example.json`](config/claude-code.settings.example.json): the hooks those permissions become in Claude Code. It has not been tested, so do not replace your own settings file with it.
+- [`config/claude-code.settings.example.json`](config/claude-code.settings.example.json): the hooks they become in Claude Code. Use `nagare configure` instead of copying it.
+- [`rules/nagare-access.md`](rules/nagare-access.md): tells Claude, in any project, not to change your access rules.
+- [`rules/nagare-integrations.md`](rules/nagare-integrations.md): tells Claude to use Linear and GitHub through `nagare`.
 
 ## Using Nagare
 

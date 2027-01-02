@@ -9,12 +9,19 @@ import hashlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
-from typing import Any, Protocol
+from typing import Any
 
+from workflows.engine.gate import Actions, Gate
 from workflows.engine.mcp import Access, Mcp, McpError
 
 SERVER = "https://mcp.linear.app"
 PAGE = 50
+
+NEEDS = tuple(
+    ("linear", action)
+    for action in ("RetrieveEntities", "ListIssues", "CreateIssue", "UpdateIssue", "PostComment")
+)
+"""Every action that a workflow uses. It does not start if one is blocked."""
 
 CARD_FIELDS = {
     "identifier": True,
@@ -44,10 +51,6 @@ class Card:
     project_id: str | None
 
 
-class Actions(Protocol):
-    def call(self, action: str, arguments: dict[str, Any]) -> dict[str, Any]: ...
-
-
 def access() -> Access:
     return Access("Linear", SERVER)
 
@@ -55,7 +58,7 @@ def access() -> Access:
 @cache
 def connect() -> "Linear":
     """One connection for the whole command."""
-    return Linear(Mcp("Linear", SERVER, access()))
+    return Linear(Gate("linear", Mcp("Linear", SERVER, access())))
 
 
 class Linear:
@@ -69,6 +72,11 @@ class Linear:
     def describe(self, card: Card, description: str) -> Card:
         return self._update(card, {"description": description})
 
+    def edit(self, card: Card, title: str | None, description: str | None) -> Card:
+        """Change what was given. The rest of the card stays."""
+        changes = {"title": title, "description": description}
+        return self._update(card, {name: new for name, new in changes.items() if new})
+
     def move(self, card: Card, state: str) -> Card:
         """Put the card in a state of its team, such as In Review."""
         states = self._read("Team", card.team_id, {"issueStates": True})["issueStates"]
@@ -78,11 +86,39 @@ class Linear:
             raise LinearError(f"The team of {card.code} has no state '{state}'. It has: {names}.")
         return self._update(card, {"state": {"id": found[0]}})
 
+    def search(self, text: str) -> list[dict[str, Any]]:
+        """The cards that look most like the text, with identifier, title, status and url."""
+        found = self._mcp.call("SearchEntities", {"queries": [text], "entityType": "Issue"})
+        return found["results"]
+
+    def create(self, project: str, title: str, description: str) -> Card:
+        """Create a card in a project. The same card is not created twice."""
+        values = {"queries": [project], "entityType": "Project"}
+        results = self._mcp.call("SearchEntities", values)["results"]
+        found = [item for item in results if item["name"] == project and not item.get("trashed")]
+        if len(found) != 1:
+            names = ", ".join(item["name"] for item in results) or "nothing"
+            raise LinearError(f"There is not exactly one project '{project}'. Found: {names}.")
+        if not found[0].get("leadTeam"):
+            raise LinearError(f"The project '{project}' has no main team.")
+        fields = {
+            "title": title,
+            "team": {"id": found[0]["leadTeam"]["id"]},
+            "project": {"id": found[0]["id"]},
+        }
+        return self._create(_mark("card", found[0]["id"], title, description), description, fields)
+
     def create_subtask(
         self, parent: Card, run_id: str, name: str, title: str, description: str
     ) -> Card:
         """Create a card under another. `name` identifies it inside the run."""
-        mark = _mark("subtask", parent.id, run_id, name)
+        fields = {"title": title, "team": {"id": parent.team_id}, "parent": {"id": parent.id}}
+        if parent.project_id:
+            fields["project"] = {"id": parent.project_id}
+        return self._create(_mark("subtask", parent.id, run_id, name), description, fields)
+
+    def _create(self, mark: str, description: str, fields: dict[str, Any]) -> Card:
+        """Create a card with this mark, or return the one that already has it."""
         for where in ("all", "trashed"):
             values = {
                 "view": {"type": "All"},
@@ -93,25 +129,18 @@ class Linear:
             found = self._mcp.call("ListIssues", values)["issues"]
             if found:
                 return _card(found[0])
-        values = {
-            "title": title,
-            "description": _marked(description, mark),
-            "team": {"id": parent.team_id},
-            "parent": {"id": parent.id},
-        }
-        if parent.project_id:
-            values["project"] = {"id": parent.project_id}
+        values = {**fields, "description": _marked(description, mark)}
         return self.card(self._mcp.call("CreateIssue", values)["issue"]["id"])
 
     def comment(self, card: Card, run_id: str, name: str, body: str) -> None:
         """Comment on a card. `name` identifies the comment inside the run."""
         mark = _mark("comment", card.id, run_id, name)
-        if any(mark in text for text in self._comments(card)):
+        if any(mark in text for text in self.comments(card)):
             return
         target = {"type": "Issue", "id": card.id}
         self._mcp.call("PostComment", {"target": target, "body": _marked(body, mark)})
 
-    def _comments(self, card: Card) -> Iterator[str]:
+    def comments(self, card: Card) -> Iterator[str]:
         offset = 0
         while True:
             window = {"select": {"body": True}, "offset": offset, "limit": PAGE}

@@ -7,15 +7,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from adapters import setup
+from adapters import configure, setup
 from adapters.claude_code import InstallError
+from adapters.claude_hooks import HooksError
+from adapters.manifests import ManifestError
 from workflows import example
 from workflows.add_feature import workflow as add_feature
 from workflows.bugfix import workflow as bugfix
-from workflows.engine import flow, linear, mcp, roster, state
+from workflows.engine import flow, gate, git, linear, mcp, roster, state
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
 from workflows.engine.flow import FlowError, Workflow
+from workflows.engine.gate import AccessError, NeedsApproval
+from workflows.engine.git import GitError
+from workflows.engine.github import GitHub, GitHubError
 from workflows.engine.mcp import McpError
 from workflows.engine.roster import RosterError
 from workflows.engine.state import Run, StateError
@@ -28,12 +33,25 @@ WORKFLOWS: dict[str, tuple[Workflow, Agent]] = {
     "example": (example.WORKFLOW, example.AGENT),
 }
 
+ERRORS = (
+    StateError,
+    FlowError,
+    McpError,
+    InstallError,
+    RosterError,
+    HooksError,
+    ManifestError,
+    AccessError,
+    GitError,
+    GitHubError,
+)
+
 
 def main(arguments: list[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
         return options.command(options)
-    except (StateError, FlowError, McpError, InstallError, RosterError) as error:
+    except ERRORS as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
@@ -49,6 +67,91 @@ def install(options: argparse.Namespace) -> int:
 def update(options: argparse.Namespace) -> int:
     setup.update(options.source)
     return 0
+
+
+def configure_access(options: argparse.Namespace) -> int:
+    configure.run()
+    return 0
+
+
+def act(options: argparse.Namespace) -> int:
+    """One action in a service, asked by the chat or by the user."""
+    try:
+        with gate.approve([gate.ANY] if options.approved else []):
+            print(options.action(options))
+    except NeedsApproval as error:
+        raise AccessError(f"{error} After a yes, run it again with --approved.") from error
+    return 0
+
+
+def _board_show(options: argparse.Namespace) -> str:
+    service = linear.connect()
+    card = service.card(options.card)
+    text = f"{card.code}  {card.state}  {card.title}\n{card.url}\n\n{card.description}".rstrip()
+    return "\n\n".join([text, *(f"--- Comment\n{body}" for body in service.comments(card))])
+
+
+def _board_search(options: argparse.Namespace) -> str:
+    found = linear.connect().search(options.text)
+    lines = [f"{item['identifier']}  {item['status']}  {item['title']}" for item in found]
+    return "\n".join(lines) or "Nothing was found."
+
+
+def _board_create(options: argparse.Namespace) -> str:
+    text = _read(options.text_file).strip()
+    card = linear.connect().create(options.project, options.title, text)
+    return f"{card.code} is in {card.state}: {card.url}"
+
+
+def _board_edit(options: argparse.Namespace) -> str:
+    text = _text(options.text_file) if options.text_file else None
+    if not options.title and not text:
+        raise StateError("Use --title, --text-file or both.")
+    service = linear.connect()
+    card = service.edit(service.card(options.card), options.title, text)
+    return f"{card.code} was changed: {card.url}"
+
+
+def _board_move(options: argparse.Namespace) -> str:
+    service = linear.connect()
+    card = service.move(service.card(options.card), options.state)
+    return f"{card.code} is in {card.state}."
+
+
+def _board_comment(options: argparse.Namespace) -> str:
+    text = _text(options.text_file)
+    service = linear.connect()
+    card = service.card(options.card)
+    # The same text goes to a card only once, so it is safe to try again.
+    service.comment(card, "board", text, text)
+    return f"The comment is in {card.code}: {card.url}"
+
+
+def _code_push(options: argparse.Namespace) -> str:
+    branch, name = git.current_branch(options.folder), git.github_name(options.folder)
+    git.push(options.folder, branch, own_hooks=True)
+    return f"{branch} is in {name}."
+
+
+def _code_open(options: argparse.Namespace) -> str:
+    text = _text(options.text_file)
+    branch, name = git.current_branch(options.folder), git.github_name(options.folder)
+    service = GitHub()
+    repository = service.find_repository(name)
+    base = options.base or repository.default_branch
+    if branch == base:
+        raise StateError(f"This folder is in {base}. Move to the branch of the change first.")
+    pull = service.open_pull_request(repository.full_name, branch, base, options.title, text)
+    return f"The pull request {pull.number} of {branch} is {pull.state}: {pull.url}"
+
+
+def _code_show(options: argparse.Namespace) -> str:
+    name, service = git.github_name(options.folder), GitHub()
+    pull = service.pull_request(name, options.number)
+    details = service.details(name, options.number)
+    checks = [f"  {check}: {result}" for check, result in details.checks.items()] or ["  none"]
+    lines = [f"{pull.number}  {pull.state}  {details.title}", pull.url, "Checks:", *checks]
+    return "\n".join([*lines, "", details.body]).rstrip()
 
 
 def login(options: argparse.Namespace) -> int:
@@ -70,6 +173,7 @@ def start(options: argparse.Namespace) -> int:
     spec = _read(options.spec)
     workflow.check(spec, options.repository)
     roster.load(roster.user_file())
+    gate.refuse_blocked(workflow.needs)
     run = state.create_run(
         workflow.name, options.card, spec, flow.first_step(workflow), options.repository
     )
@@ -83,6 +187,13 @@ def _read(path: Path) -> str:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         raise StateError(f"{path} cannot be read: {error}") from error
+
+
+def _text(path: Path) -> str:
+    text = _read(path).strip()
+    if not text:
+        raise StateError(f"{path} is empty.")
+    return text
 
 
 def next_step(options: argparse.Namespace) -> int:
@@ -259,6 +370,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     command.set_defaults(command=update)
 
+    command = commands.add_parser(
+        "configure", help="choose what is allowed in each service (only in a terminal)"
+    )
+    command.set_defaults(command=configure_access)
+
+    _add_board(commands.add_parser("board", help="find, show, create, edit or move a card"))
+    _add_code(commands.add_parser("code", help="send a branch, and open or show a pull request"))
+
     command = commands.add_parser("login", help="connect Nagare to Linear, in the browser")
     command.set_defaults(command=login)
 
@@ -300,6 +419,62 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--jobs", type=_positive, default=3, help="how many at the same time")
     command.set_defaults(command=benchmark)
     return parser
+
+
+def _add_board(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(required=True, metavar="action")
+    show = actions.add_parser("show", help="show a card")
+    show.set_defaults(action=_board_show)
+    move = actions.add_parser("move", help="put a card in another state")
+    move.set_defaults(action=_board_move)
+    comment = actions.add_parser("comment", help="comment on a card")
+    comment.set_defaults(action=_board_comment)
+    search = actions.add_parser("search", help="find cards by words")
+    search.set_defaults(action=_board_search)
+    search.add_argument("text", help="a few words")
+    create = actions.add_parser("create", help="create a card")
+    create.set_defaults(action=_board_create)
+    create.add_argument("title")
+    create.add_argument("--project", required=True, help="the exact name of the project")
+    edit = actions.add_parser("edit", help="change the title or the whole text of a card")
+    edit.set_defaults(action=_board_edit)
+    edit.add_argument("--title")
+    edit.add_argument("--text-file", type=Path, help="file with the new text, which replaces it")
+    for command in (show, move, comment, edit):
+        command.add_argument("card", help="card code, such as RSE-16")
+    for command in (comment, create):
+        command.add_argument("--text-file", type=Path, required=True, help="file with the text")
+    move.add_argument("state", help="a state of the board, such as 'In Review'")
+    _add_approval(actions)
+
+
+def _add_code(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(required=True, metavar="action")
+    push = actions.add_parser("push", help="send the branch of the folder. It never forces")
+    push.set_defaults(action=_code_push)
+    opened = actions.add_parser("open-pr", help="open a pull request for the branch, already sent")
+    opened.set_defaults(action=_code_open)
+    opened.add_argument("title")
+    opened.add_argument("--text-file", type=Path, required=True, help="file with the text")
+    opened.add_argument("--base", help="the main branch of the repository, if left out")
+    show = actions.add_parser("show-pr", help="show a pull request and its checks")
+    show.set_defaults(action=_code_show)
+    show.add_argument("number", type=_positive)
+    for command in (push, opened, show):
+        command.add_argument(
+            "--folder", type=Path, default=Path(), help="the repository, if it is not this folder"
+        )
+    _add_approval(actions)
+
+
+def _add_approval(actions: argparse._SubParsersAction) -> None:
+    for command in actions.choices.values():
+        command.add_argument(
+            "--approved",
+            action="store_true",
+            help="the user approved this action. Claude Code asks for a click",
+        )
+        command.set_defaults(command=act)
 
 
 if __name__ == "__main__":

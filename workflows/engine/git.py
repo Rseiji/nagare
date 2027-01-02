@@ -1,14 +1,22 @@
-"""The git commands the script runs in the copy of a project. Agents never run git."""
+"""The git commands the script runs in the copy of a project. Agents never run git.
+
+The access rules of the user are checked before git reaches GitHub.
+"""
 
 import re
 import shutil
 import subprocess
 from pathlib import Path
 
+from workflows.engine import gate
+
 LONG_LIVED = ("main", "master", "develop")
 
 # The files come from an agent, so nothing in the copy may run while git works.
 SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+GITHUB = re.compile(
+    r"(?:https://(?:[^@/]+@)?|ssh://git@|git@)github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?"
+)
 LOGIN = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
 
 
@@ -25,6 +33,7 @@ def clone(url: str, folder: Path) -> None:
         return
     if folder.exists() and any(folder.iterdir()):
         raise GitError(f"{folder} is not empty and is not a copy of a project.")
+    _check_access("git_fetch", url)
     # Clone aside and move at the end: a crash never leaves half a copy.
     folder.parent.mkdir(parents=True, exist_ok=True)
     partial = folder.with_name(f".{folder.name}.partial")
@@ -42,7 +51,7 @@ def start_branch(folder: Path, branch: str, base: str) -> None:
     It also brings what the user sent to the branch, and stops if the two went apart.
     """
     _check_branch(branch)
-    _git(folder, *LOGIN, "fetch", "--quiet", "origin")
+    _fetch(folder)
     for existing in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"):
         if _exists(folder, existing):
             _git(folder, "switch", "--quiet", branch)
@@ -54,7 +63,7 @@ def start_branch(folder: Path, branch: str, base: str) -> None:
 
 def open_base(folder: Path, base: str) -> None:
     """Show the newest base, as it is on GitHub. What was not committed here is lost."""
-    _git(folder, *LOGIN, "fetch", "--quiet", "origin")
+    _fetch(folder)
     _git(folder, "switch", "--quiet", "--discard-changes", "--detach", f"origin/{base}")
 
 
@@ -68,10 +77,31 @@ def commit(folder: Path, message: str) -> bool:
     return True
 
 
-def push(folder: Path, branch: str) -> None:
-    """Send the branch. It never forces, so it cannot erase someone else's commits."""
+def push(folder: Path, branch: str, own_hooks: bool = False) -> None:
+    """Send the branch. It never forces, so it cannot erase someone else's commits.
+
+    `own_hooks` is for a folder of the user, where the git hooks are theirs and have to run.
+    """
     _check_branch(branch)
-    _git(folder, *LOGIN, "push", "--quiet", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
+    _check_access("git_push", _git(folder, "remote", "get-url", "--push", "origin"))
+    send = ["push", "--quiet", "origin", f"refs/heads/{branch}:refs/heads/{branch}"]
+    _run([*LOGIN, *send], folder, [] if own_hooks else SAFE)
+
+
+def current_branch(folder: Path) -> str:
+    branch = _git(folder, "branch", "--show-current")
+    if not branch:
+        raise GitError(f"{folder} is not in a branch.")
+    return branch
+
+
+def github_name(folder: Path) -> str:
+    """The repository of this folder on GitHub, such as team/app."""
+    url = _git(folder, "remote", "get-url", "--push", "origin")
+    found = GITHUB.fullmatch(url)
+    if not found:
+        raise GitError("The origin of this folder is not a repository on GitHub.")
+    return found[1]
 
 
 def files(folder: Path) -> list[str]:
@@ -139,6 +169,17 @@ def _present(path: Path) -> bool:
     return path.is_file() or path.is_symlink()
 
 
+def _fetch(folder: Path) -> None:
+    _check_access("git_fetch", _git(folder, "remote", "get-url", "origin"))
+    _git(folder, *LOGIN, "fetch", "--quiet", "origin")
+
+
+def _check_access(action: str, url: str) -> None:
+    """A folder of this machine is not an outside service, so it needs no rule."""
+    if not Path(url).is_absolute():
+        gate.check("github", action)
+
+
 def _check_branch(branch: str) -> None:
     if branch in LONG_LIVED:
         raise GitError(f"The script never writes to '{branch}'. Only the user merges.")
@@ -154,10 +195,10 @@ def _git(folder: Path, *arguments: str) -> str:
     return _run(list(arguments), folder)
 
 
-def _run(arguments: list[str], folder: Path) -> str:
+def _run(arguments: list[str], folder: Path, options: list[str] = SAFE) -> str:
     try:
         done = subprocess.run(
-            ["git", *SAFE, *arguments],
+            ["git", *options, *arguments],
             cwd=folder,
             capture_output=True,
             text=True,

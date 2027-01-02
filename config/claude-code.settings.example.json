@@ -2,41 +2,41 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^mcp__linear__(SearchEntities|RetrieveEntities|DescribeEntityTypes|GetCurrentUser|ListIssues|ListProjects|ListTeams|ListIssueLabels|QueryIssueActivity)$",
+        "matcher": "^(nagare__linear|mcp__linear)__(SearchEntities|RetrieveEntities|DescribeEntityTypes|GetCurrentUser|ListIssues|ListProjects|ListTeams|ListIssueLabels|QueryIssueActivity|ListCycles|ListDocuments|ListProjectLabels|ListProjectUpdates|ListTeamMembers|ListUsers|QueryProjectActivity|SearchDocumentation)$",
         "hooks": [
           {
             "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"Nagare [linear@linear:read] leitura\"}}'",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"Nagare [linear:read] reading\"}}'",
             "onFailure": "block"
           }
         ]
       },
       {
-        "matcher": "^mcp__linear__(CreateIssue|UpdateIssue|BulkUpdateIssue|PostComment|EditComment)$",
+        "matcher": "^(nagare__linear|mcp__linear)__(CreateIssue|UpdateIssue|BulkUpdateIssue|PostComment|EditComment|ResolveComment|CreateProject|UpdateProject|CreateDocument|UpdateDocument|CreateIssueLabel|CreateProjectMilestone|UpdateProjectMilestone|CreateProjectUpdate)$",
         "hooks": [
           {
             "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"Nagare [linear@linear:write] escrita\"}}'",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"Nagare [linear:write] writing\"}}'",
             "onFailure": "block"
           }
         ]
       },
       {
-        "matcher": "^mcp__linear__(DeleteIssue|DeleteComment)$",
+        "matcher": "^(nagare__linear|mcp__linear)__(DeleteIssue|DeleteComment|DeleteAttachment|DeleteDocument|DeleteIssueLabel|DeleteProject|DeleteProjectLabel|DeleteProjectMilestone|DeleteProjectUpdate|MergePullRequest|EnablePullRequestAutoMerge)$",
         "hooks": [
           {
             "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Nagare [linear@linear:delete] exclusao\"}}'",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Nagare [linear:delete] deleting\"}}'",
             "onFailure": "block"
           }
         ]
       },
       {
-        "matcher": "^mcp__linear__(?!(SearchEntities|RetrieveEntities|DescribeEntityTypes|GetCurrentUser|ListIssues|ListProjects|ListTeams|ListIssueLabels|QueryIssueActivity|CreateIssue|UpdateIssue|BulkUpdateIssue|PostComment|EditComment|DeleteIssue|DeleteComment)$)",
+        "matcher": "^(nagare__linear|mcp__linear)__(?!(SearchEntities|RetrieveEntities|DescribeEntityTypes|GetCurrentUser|ListIssues|ListProjects|ListTeams|ListIssueLabels|QueryIssueActivity|ListCycles|ListDocuments|ListProjectLabels|ListProjectUpdates|ListTeamMembers|ListUsers|QueryProjectActivity|SearchDocumentation|CreateIssue|UpdateIssue|BulkUpdateIssue|PostComment|EditComment|ResolveComment|CreateProject|UpdateProject|CreateDocument|UpdateDocument|CreateIssueLabel|CreateProjectMilestone|UpdateProjectMilestone|CreateProjectUpdate|DeleteIssue|DeleteComment|DeleteAttachment|DeleteDocument|DeleteIssueLabel|DeleteProject|DeleteProjectLabel|DeleteProjectMilestone|DeleteProjectUpdate|MergePullRequest|EnablePullRequestAutoMerge)$)",
         "hooks": [
           {
             "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"Nagare [linear@linear:other] acao fora da lista\"}}'",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"Nagare [linear:other] an action that is not in the list\"}}'",
             "onFailure": "block"
           }
         ]

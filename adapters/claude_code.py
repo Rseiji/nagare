@@ -14,18 +14,26 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = "nagare"
 """The folder, inside the one of Claude Code, with the command and the workflows."""
 
+OURS = ("skills/nagare-", "rules/nagare-")
 RECORD = f"{PROGRAM}/installed.json"
 COMMAND_MARK = "{{nagare}}"
 
 ASK_RULES = [
-    f"{tool}(*{name}*answer*)"
-    for tool in ("Bash", "PowerShell")
-    for name in ("nagare ", "nagare.py")
+    *(
+        f"{tool}(*{name}*{word}*)"
+        for word in ("answer", "--approved")
+        for tool in ("Bash", "PowerShell")
+        for name in ("nagare ", "nagare.py")
+    ),
+    "Edit(~/.claude/settings*.json)",
+    "Edit(**/.claude/settings*.json)",
 ]
-"""Only the user decides, so Claude Code asks for a click before it records an answer."""
+"""Only the user decides, so Claude Code asks for a click before it records an answer, does an
+action that the user wants to approve, or edits the settings where the rules are."""
 
 
 class InstallError(Exception):
@@ -39,6 +47,17 @@ class Report:
     backup: Path | None = None
 
 
+def config_folder() -> Path:
+    """Where Claude Code keeps the settings of the user."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").absolute()
+
+
+def settings_file() -> Path:
+    """The settings with the access rules. An installed copy uses the ones beside it."""
+    installed = ROOT.name == PROGRAM and (ROOT / "installed.json").is_file()
+    return (ROOT.parent if installed else config_folder()) / "settings.json"
+
+
 def command_file(folder: Path) -> Path:
     return folder / PROGRAM / "scripts" / "nagare.py"
 
@@ -48,7 +67,9 @@ def install(source: Path, folder: Path, command: str, program: bool = True) -> R
 
     Without `program`, only what the chat reads is copied, and `command` points elsewhere.
     """
-    files = _skills(source, command) | (_program(source) if program else {})
+    files = (
+        _skills(source, command) | _rules(source, command) | (_program(source) if program else {})
+    )
     _refuse_links(folder, files)
     settings = _Settings(folder / "settings.json")
     before = _read_record(folder)
@@ -76,7 +97,10 @@ def install(source: Path, folder: Path, command: str, program: bool = True) -> R
             (folder / name).unlink()
             _remove_empty(folder / name, folder)
             report.removed.append(name)
-    if settings.add_rules():
+    rules = list(ASK_RULES)
+    if program and folder != Path.home() / ".claude":
+        rules.append(f"Edit(/{folder}/settings*.json)")
+    if settings.add_rules(rules):
         keep("settings.json")
         settings.save()
         report.written.append("settings.json")
@@ -89,11 +113,20 @@ def _skills(source: Path, command: str) -> dict[str, bytes]:
     found = {}
     for path in sorted((source / "skills").rglob("*")):
         if path.is_file() and path.parent.name != "__pycache__":
-            content = path.read_bytes()
-            if path.name == "SKILL.md":
-                content = content.replace(COMMAND_MARK.encode(), command.encode())
+            ours = path.name == "SKILL.md"
+            content = _with_command(path, command) if ours else path.read_bytes()
             found[path.relative_to(source).as_posix()] = content
     return found
+
+
+def _with_command(path: Path, command: str) -> bytes:
+    return path.read_bytes().replace(COMMAND_MARK.encode(), command.encode())
+
+
+def _rules(source: Path, command: str) -> dict[str, bytes]:
+    """What Claude follows in every project of the user."""
+    paths = sorted((source / "rules").glob("nagare-*.md"))
+    return {path.relative_to(source).as_posix(): _with_command(path, command) for path in paths}
 
 
 def _program(source: Path) -> dict[str, bytes]:
@@ -101,13 +134,14 @@ def _program(source: Path) -> dict[str, bytes]:
     for name in ("adapters", "workflows"):
         paths += sorted((source / name).rglob("*.py"))
     paths += sorted((source / "agents").glob("*.json"))
+    paths += sorted((source / "hooks" / "integrations").glob("*.json"))
     return {f"{PROGRAM}/{path.relative_to(source).as_posix()}": path.read_bytes() for path in paths}
 
 
 def _refuse_links(folder: Path, files: dict[str, bytes]) -> None:
     """A link would make the script write in another place, such as another project."""
-    tops = {"/".join(name.split("/")[:2]) for name in files if name.startswith("skills/")}
-    for name in sorted({PROGRAM, *tops}):
+    tops = {"/".join(name.split("/")[:2]) for name in files if name.startswith(OURS)}
+    for name in sorted({PROGRAM, "rules", *tops}):
         if (folder / name).is_symlink():
             raise InstallError(f"{folder / name} is a link. Remove it and install again.")
 
@@ -124,7 +158,7 @@ def _read_record(folder: Path) -> dict[str, str]:
     return {
         name: digest
         for name, digest in names
-        if name.startswith(("skills/nagare-", f"{PROGRAM}/")) and ".." not in name.split("/")
+        if name.startswith((*OURS, f"{PROGRAM}/")) and ".." not in name.split("/")
     }
 
 
@@ -143,9 +177,9 @@ class _Settings:
         if not isinstance(permissions, dict) or not isinstance(permissions.get("ask", []), list):
             raise InstallError(f"{path} does not have the format of Claude Code. Nothing changed.")
 
-    def add_rules(self) -> bool:
+    def add_rules(self, wanted: list[str]) -> bool:
         rules = self._data.setdefault("permissions", {}).setdefault("ask", [])
-        new = [rule for rule in ASK_RULES if rule not in rules]
+        new = [rule for rule in wanted if rule not in rules]
         rules += new
         return bool(new)
 

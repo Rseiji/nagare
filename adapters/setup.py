@@ -10,14 +10,14 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from adapters import claude_code
+from adapters import claude_code, claude_hooks
 from adapters.claude_code import InstallError, Report
 from workflows.engine import state
 
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/Rseiji/nagare"
 BRANCH = "main"
-PARTS = ("adapters", "agents", "scripts", "skills", "workflows")
+PARTS = ("adapters", "agents", "hooks", "rules", "scripts", "skills", "workflows")
 LAUNCHER_MARK = "# Created by Nagare. An update writes this file again."
 
 
@@ -54,8 +54,12 @@ def install(windows: bool = False) -> None:
     if str(launcher.parent) not in os.environ.get("PATH", "").split(os.pathsep):
         print(f"{launcher.parent} is not in your PATH. Until you add it, use {launcher}")
     if first:
-        print("\nTo connect it to Linear, run `nagare login` once.")
+        print("\nTo choose what is allowed in each service, run `nagare configure` in a terminal.")
+        print("To connect it to Linear, run `nagare login` once.")
         print("Then open a new chat, in any folder, and ask to build a feature with Nagare.")
+    elif not claude_hooks.read(claude_hooks.load(folder / "settings.json")):
+        print("\nThere are no access rules, so no workflow starts until you choose them.")
+        print("Run `nagare configure` in a terminal.")
 
 
 def update(source: Path | None = None) -> None:
@@ -112,7 +116,7 @@ def _refuse_during_a_step() -> None:
 
 
 def _folder() -> Path:
-    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").absolute()
+    return claude_code.config_folder()
 
 
 def _launcher() -> Path:

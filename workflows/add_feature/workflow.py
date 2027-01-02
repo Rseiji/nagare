@@ -22,7 +22,9 @@ from workflows.engine.flow import (
     Stop,
     Workflow,
 )
+from workflows.engine.github import NEEDS as GITHUB_NEEDS
 from workflows.engine.github import GitHub
+from workflows.engine.linear import NEEDS as LINEAR_NEEDS
 from workflows.engine.linear import Linear, connect
 from workflows.new_feature import spec
 from workflows.new_feature.workflow import WAITING, WORKING, NewFeature, skill
@@ -63,7 +65,7 @@ def check(text: str, repository: str | None) -> None:
 
 class AddFeature(NewFeature):
     def workflow(self) -> Workflow:
-        return Workflow("add-feature", self._steps, check)
+        return Workflow("add-feature", self._steps, check, (*LINEAR_NEEDS, *GITHUB_NEEDS))
 
     def _steps(self, results: dict[str, Any]) -> list[Step]:
         return [

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from adapters import setup
+from adapters import claude_code, setup
 from adapters.claude_code import ASK_RULES, InstallError, install
 from workflows.engine import state
 
@@ -20,7 +20,7 @@ ROOT = Path(__file__).parent.parent
 def source(tmp_path):
     """A copy of the repository, so a test can change or delete it."""
     copy = tmp_path / "source"
-    for name in ("adapters", "agents", "scripts", "skills", "workflows"):
+    for name in ("adapters", "agents", "hooks", "rules", "scripts", "skills", "workflows"):
         shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("__pycache__"))
     return copy
 
@@ -104,11 +104,23 @@ def test_what_the_user_has_stays(source, folder):
     (folder / "settings.json").write_text(json.dumps(settings))
     (folder / "settings.json").chmod(0o600)
     report = install(source, folder, "x")
-    settings["permissions"]["ask"] = ["A", *ASK_RULES]
+    # This folder is not the usual one, so its settings are also protected by their path.
+    own = f"Edit(/{folder}/settings*.json)"
+    settings["permissions"]["ask"] = ["A", *ASK_RULES, own]
     assert json.loads((folder / "settings.json").read_text()) == settings
     assert (folder / "settings.json").stat().st_mode & 0o777 == 0o600
     assert json.loads((report.backup / "settings.json").read_text())["permissions"]["ask"] == ["A"]
     assert (folder / "skills" / "mine" / "SKILL.md").read_text() == "mine"
+
+
+def test_the_rules_are_copied_beside_the_ones_of_the_user(source, folder):
+    (folder / "rules").mkdir(parents=True)
+    (folder / "rules" / "mine.md").write_text("mine")
+    install(source, folder, "x")
+    assert (folder / "rules" / "nagare-access.md").exists()
+    (source / "rules" / "nagare-access.md").unlink()
+    assert install(source, folder, "x").removed == ["rules/nagare-access.md"]
+    assert (folder / "rules" / "mine.md").read_text() == "mine"
 
 
 def test_installing_again_changes_nothing(source, folder):
@@ -290,3 +302,9 @@ def test_the_installed_copy_cannot_install_itself(repository, folder):
     done = run(nagare, "install", home=folder.parent)
     assert done.returncode == 1
     assert "nagare update" in done.stderr
+
+
+def test_the_rules_have_the_command():
+    found = claude_code._rules(ROOT, "/bin/nagare")
+    assert b"`/bin/nagare board`" in found["rules/nagare-integrations.md"]
+    assert not any(b"{{nagare}}" in content for content in found.values())
