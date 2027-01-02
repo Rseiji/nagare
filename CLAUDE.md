@@ -55,11 +55,11 @@ nagare/
 │   └── integrations/         one manifest per service, such as linear.json
 ├── rules/                    rules for Claude in any project. The installation copies them to the rules folder of the user
 ├── scripts/
-│   └── nagare.py             the only command: install, update, configure, login, board, code, start, next, run, answer, status, settings, agents and benchmark
+│   └── nagare.py             the only command: install, update, configure, login, board, code, start, next, run, answer, verify, status, settings, agents and benchmark
 ├── skills/                   how the chat and the agents do each step. A tool that only one skill uses is in its folder
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
-    ├── engine/               steps, limits, saved state, agent, the settings, the check of the access rules, the messages of the progress, sandbox, git, GitHub, MCP, the board and Linear
+    ├── engine/               steps, limits, saved state, agent, the settings, the check of the access rules, the messages of the progress, the verification of documents, sandbox, git, GitHub, MCP, the board and Linear
     ├── example.py            small flow with a fake agent
     ├── add_feature/          a feature in a Python project that already exists
     │   ├── README.md         how it works, with a drawing of the flow
@@ -100,6 +100,7 @@ Everything goes through `nagare`, which is `scripts/nagare.py`. Each command has
 | `nagare next [<run>]` | Runs one step and stops |
 | `nagare run [<run>]` | Runs steps until the end, or until the user is needed |
 | `nagare answer <run> <choice> [--note <text>] [--note-file <file>]` | Records a decision of the user. It takes only one of the two notes, and needs their click |
+| `nagare verify <file> --type <type> --request <file> [--author-model <model>] [--project <folder>] [--design <file>] [--decisions <file>]` | Asks another agent for mistakes in a document, and saves what it found. Uses the subscription. It ends with 1 if something is grave or needs the user |
 | `nagare status [<run>]` | Shows a run and its progress, or lists all of them |
 | **Board** | |
 | `nagare board search <text>` | Finds cards by words |
@@ -177,6 +178,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - `add_feature` inherits from `NewFeature`. Change a shared step there, and keep here only what is different.
 - In `bugfix`, no fix starts before the script sees a test fail because of the bug and the user confirms it.
 - The script chooses the agent of each task, in the table of the settings, which is `agents` and `tasks`. An agent never chooses a model. A new call says its kind of task, and a new kind goes in `TASKS`, in the table and in its README.
+- A document is verified by an agent that did not write it, in a new call and with another model when the script knows the author. This choice is in `reviewer` of `roster.py`, and not in `TASKS`. Without another model, it refuses to start.
+- The reviewer of a document only reads, and never approves. The script shows every problem it gives, also one with a quote that does not exist.
 - The settings can change who does a task and the limits, and never the isolation or the approvals.
 - There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script. The exception is a tool that serves only one skill, such as `draw.py` in `skills/nagare-diagram/`: it stays in the folder of the skill, and uses only the Python standard library.
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
@@ -216,6 +219,10 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - If the main branch changes during a long feature, the last pull request can have conflicts. The script does not bring those changes to the branch of the feature.
 - The weak points of `add-feature` and `bugfix` are in the README of each one. The benchmark does not cover them yet.
 - The weak points of the table of agents are in `config/README.md`.
+- How often `nagare verify` is right was not measured yet. An empty list does not prove that a document is good. Nothing obliges anyone to use it, and the workflows do not.
+- `nagare verify` does not know the problems of an earlier call, so it can repeat one that was already answered.
+- The reviewer only sees what was committed in `--project`. It can call false something that is true in a change without a commit.
+- The folder of the verifications keeps the documents as plain text, and is never cleaned.
 - The weak points of the benchmark are in `benchmarks/README.md`.
 - The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.
 - The sections of a spec are recognized by their order. Swapped sections pass the check.
