@@ -55,11 +55,16 @@ def user_file() -> Path:
     return config_folder() / "settings.json"
 
 
-def load() -> dict[str, Any]:
-    """Every setting. A field that is not in the file of the user has its default."""
-    defaults, path = read(DEFAULTS), user_file()
-    if not path.exists():
-        return defaults
+def load(path: Path | None = None) -> dict[str, Any]:
+    """Every setting. A field that is not in the file has its default.
+
+    Without a path, it is the file of the user, which may not exist.
+    """
+    defaults = read(DEFAULTS)
+    if path is None:
+        path = user_file()
+        if not path.exists():
+            return defaults
     mine = read(path)
     _check(defaults, mine, path)
     return _fill(defaults, mine)

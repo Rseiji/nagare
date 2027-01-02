@@ -114,7 +114,7 @@ Before each action in Linear or GitHub, here and in the workflows, Nagare checks
 
 **Choose who does each task**
 
-`nagare agents` shows which model does each kind of task. To change one, use `agents` and `tasks` in your settings. See [what each setting is](config/README.md).
+`nagare agents` shows which model does each kind of task, and `nagare agents --results` shows how each one did so far. To change one, use `agents` and `tasks` in your settings. See [what each setting is](config/README.md).
 
 **Change the settings**
 

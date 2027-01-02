@@ -12,9 +12,25 @@ From the repository, because the benchmark is not installed with Nagare:
 python3 scripts/nagare.py benchmark                          # all the projects, once
 python3 scripts/nagare.py benchmark calculadora              # only one
 python3 scripts/nagare.py benchmark --times 3 --jobs 2       # three times each, two at the same time
+python3 scripts/nagare.py benchmark --agents cheap.json      # with other agents
 ```
 
 It uses your subscription. GitHub and the board are fake, so nothing is created in your accounts, and nobody has to answer: an autopilot approves the spec, takes the recommended design and merges everything.
+
+## Compare agents
+
+To know if a cheaper model is enough for a task, write only what changes in a file, in [the format of the settings](../config/README.md):
+
+```json
+{
+  "schemaVersion": 1,
+  "tasks": { "build": { "medium": "light" } }
+}
+```
+
+Run the same projects with `--agents` and that file, and without it. The report says which agents were used. Only `agents` and `tasks` are read from the file, and your own settings never count here.
+
+Then `nagare agents --results` shows, for each task and model, how often it was right without a correction, the cost and the time.
 
 ## The projects
 
@@ -56,6 +72,7 @@ Create a folder here with:
 - These projects are cleaner than real ones. A good result here does not promise the same there.
 - If Nagare is adjusted by looking only at these projects, it gets good only at them. Keep one or two outside this folder.
 - The repository is public, so a future model may have seen these specs and exams.
+- A comparison of agents needs many runs. With one or two, the difference may be only chance.
 - The autopilot never asks for changes and approves the spec without reading it. The chat, the interview, and the real GitHub and board are not tested.
 - The exam looks at what the program does, and not at the quality of its code.
 - The exam can have a mistake. When it fails, look at the failed test before you blame Nagare.
