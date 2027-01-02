@@ -8,10 +8,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from workflows import example, new_feature
-from workflows.engine import flow, state
+from workflows.engine import flow, linear, mcp, state
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
 from workflows.engine.flow import FlowError, Workflow
+from workflows.engine.mcp import McpError
 from workflows.engine.state import Run, StateError
 
 WORKFLOWS: dict[str, tuple[Workflow, Agent]] = {
@@ -24,12 +25,26 @@ def main(arguments: list[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
         return options.command(options)
-    except (StateError, FlowError) as error:
+    except (StateError, FlowError, McpError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("\nInterrupted. Run `next` or `run` to redo this step.", file=sys.stderr)
+        print("\nInterrupted. Run the same command to try again.", file=sys.stderr)
         return 130
+
+
+def login(options: argparse.Namespace) -> int:
+    linear.access().log_in(_show_login)
+    print("Linear is connected.")
+    return 0
+
+
+def _show_login(address: str) -> None:
+    opened = mcp.open_browser(address)
+    print(
+        "Approve the access in your browser. " + ("If it did not open, use" if opened else "Open")
+    )
+    print(f"this address on this computer, in the next 5 minutes:\n\n{address}\n", flush=True)
 
 
 def start(options: argparse.Namespace) -> int:
@@ -158,6 +173,9 @@ def _show(run: Run) -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="nagare", description="Drives a workflow step by step.")
     commands = parser.add_subparsers(required=True, metavar="command")
+
+    command = commands.add_parser("login", help="connect Nagare to Linear, in the browser")
+    command.set_defaults(command=login)
 
     command = commands.add_parser("start", help="create a run from a card and a spec")
     command.add_argument("card", help="card code, such as RSE-16")

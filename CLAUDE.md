@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
 
-The project is in early development. The `new-feature` workflow is complete, from the card to Done, but it has not run on a real project yet. Only the GitHub actions were tried on the real service, and nothing was written to the real Linear. Run these checks before you call a change done; GitHub runs the same ones:
+The project is in early development. The `new-feature` workflow is complete, from the card to Done, but it has not run on a real project yet. The GitHub and Linear actions were tried on the real services, but only one by one. Run these checks before you call a change done; GitHub runs the same ones:
 
 ```bash
 uv run ruff format --check .
@@ -37,11 +37,11 @@ nagare/
 │   ├── template.json         starting point for a new integration
 │   └── integrations/         one manifest per service, such as linear.json
 ├── scripts/
-│   └── nagare.py             the command: start, next, run, answer and status
+│   └── nagare.py             the command: login, start, next, run, answer and status
 ├── skills/                   how the chat and the agents do each step
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
-    ├── engine/               steps, limits, saved state, agent, sandbox, git, GitHub and Linear
+    ├── engine/               steps, limits, saved state, agent, sandbox, git, GitHub, MCP and Linear
     ├── example.py            small flow with a fake agent
     ├── new_feature.py        the steps of a new feature in a new repository
     ├── python_project.py     the Python project it creates, and its check
@@ -90,7 +90,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The script decides by what it checks itself. The agent's summary is only shown to the user.
 - The engine gives an agent the least it needs: a copy of the project, the file tools, one check command, no network and no connections. Nothing in `.git` or `.claude` may change, because it could run outside the sandbox later.
 - The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
-- The Linear key stays in `~/.config/nagare/linear.key`, readable only by the user. Never print it, log it or pass it to an agent.
+- The script uses Linear through its official MCP server. The access the user gave in the browser stays in `~/.config/nagare/linear.json`, readable only by the user. Never print it, log it or pass it to an agent.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
 - Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule in `.claude/settings.json` asks for a click each time; do not remove it or add a rule that allows the command.
 
@@ -102,7 +102,11 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The sections of a spec are recognized by their order. Swapped sections pass the check.
 - The script replaces the text of the card. It keeps what was there when the run started, but an edit made during the run is lost.
 - Two designs can still be almost the same. Only the user can tell.
-- The actions that write to Linear were only tested against a small fake server. Their queries follow its public schema. The ones for GitHub were also run by hand on a real private repository.
+- The automatic tests use fake versions of GitHub and Linear. The real services were only tried by hand, on a private repository and on a test card.
+- The names and the answers of Linear's MCP actions can change without notice. Then the script stops until it is adapted.
+- The access to Linear covers everything the user can do there, also deleting. Its limits exist only in this code.
+- If the access to Linear cannot be renewed, the flow stops until the user logs in again.
+- Cards and comments created in Linear end with a mark, which the script uses to avoid duplicates. If the user removes the mark, or deletes the comment, repeating that step creates it again.
 - The script uses the user's whole `gh` login, so its limits exist only in this code.
 - A repository is recognized as ours by its description. If the user edits it before the run saves the step, the script stops as if the name were taken.
 - Linear may rewrite the Markdown it receives, so comparing a card with the saved spec can show a difference that nobody made.

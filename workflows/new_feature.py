@@ -24,7 +24,7 @@ from workflows.engine.flow import (
     Workflow,
 )
 from workflows.engine.github import GitHub, PullRequest
-from workflows.engine.linear import Linear, read_key
+from workflows.engine.linear import Linear, connect
 from workflows.python_project import PythonProject, bad_library
 
 SKILLS = Path(__file__).resolve().parent.parent / "skills"
@@ -774,4 +774,4 @@ def _ask_for_design(proposal: dict[str, Any]) -> Ask:
     )
 
 
-WORKFLOW = build(lambda: Linear(read_key()), GitHub(), PythonProject())
+WORKFLOW = build(connect, GitHub(), PythonProject())

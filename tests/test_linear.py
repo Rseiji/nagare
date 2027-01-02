@@ -1,13 +1,10 @@
-"""Linear with a small server on this machine. It checks the script, not the real API."""
-
-import json
-import threading
-import uuid
-from http.server import BaseHTTPRequestHandler, HTTPServer
+"""Linear with fake actions. They follow the real answers, but do not check the real service."""
 
 import pytest
 
-from workflows.engine.linear import Linear, LinearError, key_file, read_key
+from workflows.engine.linear import Linear, LinearError
+
+STATES = [{"id": "s1", "name": "Todo"}, {"id": "s2", "name": "In Review"}]
 
 
 def card(**values):
@@ -15,105 +12,98 @@ def card(**values):
         "id": "parent-id",
         "identifier": "RSE-1",
         "title": "Feature",
-        "description": None,
+        "description": "",
         "url": "url",
-        "trashed": None,
-        "state": {"name": "Todo"},
+        "trashed": False,
+        "status": "Todo",
         "team": {"id": "team-id"},
         "project": None,
         **values,
     }
 
 
-STATES = [{"id": "s1", "name": "Todo"}, {"id": "s2", "name": "In Review"}]
-
-
-class Server:
+class Actions:
     def __init__(self):
-        self.cards = {"parent-id": card()}
-        self.comments = {}
-        self.keys = []
-        self.created = 0
-        self.broken = None
+        self.cards = [card()]
+        self.comments = []
+        self.created = []
 
-    def answer(self, query, variables):
-        if "issueCreate" in query:
-            values = variables["input"]
-            self.created += 1
-            new = card(
-                id=values["id"],
-                identifier=f"RSE-{self.created + 1}",
-                title=values["title"],
-                description=values["description"],
-            )
-            self.cards[new["id"]] = new
-            return {"issueCreate": {"success": True, "issue": new}}
-        if "issueUpdate" in query:
-            found = self.cards[variables["id"]]
-            changes = variables["input"]
-            if "stateId" in changes:
-                name = next(item["name"] for item in STATES if item["id"] == changes["stateId"])
-                found["state"] = {"name": name}
-            if "description" in changes:
-                found["description"] = changes["description"]
-            return {"issueUpdate": {"success": True, "issue": found}}
-        if "commentCreate" in query:
-            self.created += 1
-            self.comments[variables["input"]["id"]] = variables["input"]
-            return {"commentCreate": {"success": True}}
-        if "comments(" in query:
-            found = self.comments.get(variables["filter"]["id"]["eq"])
-            return {"comments": {"nodes": [found] if found else []}}
-        if "issues(" in query:
-            found = self.cards.get(variables["filter"]["id"]["eq"])
-            return {"issues": {"nodes": [found] if found else []}}
-        if "team(" in query:
-            return {"team": {"states": {"nodes": STATES}}}
-        found = [item for item in self.cards.values() if item["identifier"] == variables["id"]]
-        return {"issue": found[0]}
+    def call(self, action, arguments):
+        return getattr(self, action)(**arguments)
 
+    def RetrieveEntities(self, entities, selectByType):
+        [wanted] = entities
+        if wanted["type"] == "Team":
+            return {"entities": [{"id": wanted["id"], "issueStates": STATES}]}
+        found = [item for item in self.cards if wanted["id"] in (item["id"], item["identifier"])]
+        window = selectByType["Issue"].get("comments")
+        if window:
+            end = window["offset"] + window["limit"]
+            comments = {
+                "items": [{"body": text} for text in self.comments[window["offset"] : end]],
+                "page": {"hasMore": end < len(self.comments)},
+            }
+            found = [{**item, "comments": comments} for item in found]
+        return {"entities": found}
 
-@pytest.fixture
-def server():
-    state = Server()
+    def ListIssues(self, view, archiveMode, filter, select):
+        trashed = archiveMode == "trashed"
+        text = filter["description"]["$contains"]
+        return {
+            "issues": [
+                item
+                for item in self.cards
+                if text in item["description"] and item["trashed"] == trashed
+            ]
+        }
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            state.keys.append(self.headers["Authorization"])
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            code, headers, answer = state.broken or (200, {}, None)
-            self.send_response(code)
-            for name, value in headers.items():
-                self.send_header(name, value)
-            self.end_headers()
-            self.wfile.write(
-                json.dumps(
-                    answer or {"data": state.answer(body["query"], body["variables"])}
-                ).encode()
-            )
+    def CreateIssue(self, **values):
+        self.created.append(values)
+        number = len(self.cards) + 1
+        new = card(
+            id=f"id-{number}",
+            identifier=f"RSE-{number}",
+            title=values["title"],
+            description=values["description"],
+        )
+        self.cards.append(new)
+        return {"issue": {"id": new["id"], "identifier": new["identifier"]}}
 
-        def log_message(self, *_):
-            pass
+    def UpdateIssue(self, issue, **changes):
+        [found] = [item for item in self.cards if item["id"] == issue["id"]]
+        if "state" in changes:
+            [name] = [item["name"] for item in STATES if item["id"] == changes["state"]["id"]]
+            found["status"] = name
+        if "description" in changes:
+            found["description"] = changes["description"]
+        return {"issue": {"id": found["id"]}}
 
-    http = HTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=http.serve_forever, daemon=True).start()
-    state.url = f"http://127.0.0.1:{http.server_port}/"
-    yield state
-    http.shutdown()
-    http.server_close()
+    def PostComment(self, target, body):
+        assert target == {"type": "Issue", "id": "parent-id"}
+        self.comments.append(body)
+        return {}
 
 
 @pytest.fixture
-def linear(server):
-    return Linear("the-key", server.url)
+def actions():
+    return Actions()
 
 
-def test_a_card_can_be_read_described_and_moved(server, linear):
+@pytest.fixture
+def linear(actions):
+    return Linear(actions)
+
+
+def test_a_card_can_be_read_described_and_moved(linear):
     found = linear.card("RSE-1")
     assert (found.state, found.description, found.project_id) == ("Todo", "", None)
     assert linear.describe(found, "the spec").description == "the spec"
     assert linear.move(found, "In Review").state == "In Review"
-    assert set(server.keys) == {"the-key"}
+
+
+def test_a_missing_card_is_reported(linear):
+    with pytest.raises(LinearError, match="did not find RSE-9"):
+        linear.card("RSE-9")
 
 
 def test_an_unknown_state_is_reported(linear):
@@ -125,61 +115,43 @@ def subtask(linear, run_id="rse-1-1", name="part-1"):
     return linear.create_subtask(linear.card("RSE-1"), run_id, name, "Part", "Text")
 
 
-def test_a_subtask_is_created_once(server, linear):
+def test_a_subtask_is_created_once(actions, linear):
     first = subtask(linear)
     assert subtask(linear) == first
-    assert server.created == 1
-    assert uuid.UUID(first.id).version == 4
+    assert len(actions.created) == 1
+    assert first.description.startswith("Text\n")
     assert subtask(linear, name="part-2").id != first.id
     assert subtask(linear, run_id="rse-1-2").id != first.id
 
 
-def test_a_subtask_the_user_deleted_does_not_come_back(server, linear):
-    server.cards[subtask(linear).id]["trashed"] = True
+def test_a_subtask_stays_in_the_project_of_its_parent(actions, linear):
+    subtask(linear)
+    assert "project" not in actions.created[0]
+    actions.cards[0]["project"] = {"id": "project-id"}
+    subtask(linear, name="part-2")
+    assert actions.created[1]["project"] == {"id": "project-id"}
+    assert actions.created[1]["parent"] == {"id": "parent-id"}
+
+
+def test_a_subtask_the_user_deleted_does_not_come_back(actions, linear):
+    subtask(linear)
+    actions.cards[1]["trashed"] = True
     with pytest.raises(LinearError, match="was deleted"):
         subtask(linear)
-    assert server.created == 1
+    assert len(actions.created) == 1
 
 
-def test_a_comment_is_written_once(server, linear):
+def test_a_comment_is_written_once(actions, linear):
     found = linear.card("RSE-1")
     for _ in range(2):
         linear.comment(found, "rse-1-1", "ignored-1", "Ignored by the user.")
     linear.comment(found, "rse-1-1", "ignored-2", "Ignored by the user.")
-    assert len(server.comments) == 2
+    assert len(actions.comments) == 2
 
 
-@pytest.mark.parametrize(
-    ("broken", "message"),
-    [
-        ((200, {}, {"errors": [{"message": "no access"}]}), "no access"),
-        ((401, {}, {"errors": [{"message": "bad key"}]}), "401"),
-        ((302, {"Location": "http://127.0.0.1:1/"}, {"x": 1}), "302"),
-    ],
-)
-def test_a_refusal_is_reported_without_the_key(server, linear, broken, message):
-    server.broken = broken
-    with pytest.raises(LinearError, match=message) as caught:
-        linear.card("RSE-1")
-    assert "the-key" not in str(caught.value)
-
-
-def test_no_connection_is_reported():
-    with pytest.raises(LinearError, match="could not be reached"):
-        Linear("the-key", "http://127.0.0.1:1/").card("RSE-1")
-
-
-def test_the_key_must_exist_and_be_private(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    with pytest.raises(LinearError, match="no Linear key"):
-        read_key()
-    key_file().parent.mkdir()
-    key_file().write_text("abc\n")
-    key_file().chmod(0o644)
-    with pytest.raises(LinearError, match="chmod 600"):
-        read_key()
-    key_file().chmod(0o600)
-    assert read_key() == "abc"
-    key_file().write_text("")
-    with pytest.raises(LinearError, match="empty"):
-        read_key()
+def test_an_old_comment_is_found_in_a_long_list(actions, linear):
+    found = linear.card("RSE-1")
+    linear.comment(found, "rse-1-1", "ignored-1", "Ignored by the user.")
+    actions.comments[:0] = ["another"] * 120
+    linear.comment(found, "rse-1-1", "ignored-1", "Ignored by the user.")
+    assert len(actions.comments) == 121

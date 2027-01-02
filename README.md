@@ -20,7 +20,7 @@ It also describes the intent: work moves through a fixed sequence of steps. A sc
 
 ## Entry points
 
-The command is `scripts/nagare.py`. It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `uv`, `bubblewrap`, `socat`, a logged-in `gh` and a Linear key in `~/.config/nagare/linear.key`, readable only by you. To see the engine without any of that, and without spending tokens, run the example:
+The command is `scripts/nagare.py`. It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. Run `scripts/nagare.py login` once to connect it to Linear in the browser. To see the engine without any of that, and without spending tokens, run the example:
 
 ```bash
 echo "Say hello." > /tmp/spec.md
