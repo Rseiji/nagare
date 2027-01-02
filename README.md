@@ -114,7 +114,7 @@ Before each action in Linear or GitHub, here and in the workflows, Nagare checks
 
 **Choose who does each task**
 
-`nagare agents` shows which model does each kind of task. To change one, write it in `~/.config/nagare/agents.json`, which no update touches. See [the table of agents](agents/README.md).
+`nagare agents` shows which model does each kind of task. To change one, use `agents` and `tasks` in your settings. See [what each setting is](config/README.md).
 
 **Change the settings**
 
@@ -122,8 +122,12 @@ Your settings are in one file, `~/.config/nagare/settings.json`. The installatio
 
 - **`board`:** which service has your cards, and the names of its states. Linear is the only one that exists today.
 - **`access`:** what is allowed in each service. Use `nagare configure` to change it, because it also writes the hooks of Claude Code. If the two are different, Nagare refuses every action.
+- **`agents` and `tasks`:** which model does each kind of task.
+- **`limits`:** how much a run can spend, and how often something is tried before you are called.
 
-An update adds what is new and keeps what you changed. A value that you never changed follows the new default, except in `access`, which only you change. The update says what it did, and keeps a backup. The table of agents still has its own file.
+`nagare settings` shows every value in use, and which ones are yours.
+
+An update adds what is new and keeps what you changed. A value that you never changed follows the new default, except in `access`, which only you change. The update says what it did, and keeps a backup.
 
 **Draw something**
 

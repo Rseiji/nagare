@@ -22,13 +22,11 @@ from workflows.engine.agent import (
     Level,
     Usage,
 )
+from workflows.engine.config import Limits
+from workflows.engine.config import limits as load_limits
 from workflows.engine.gate import NeedsApproval, approve
 from workflows.engine.roster import WITH_LEVELS, Member, Roster, load
 from workflows.engine.state import FINISHED, Run
-
-MAX_CORRECTIONS = 2
-BUDGET_USD = 20.0
-"""Estimated spending allowed per run. The user can allow the same amount again."""
 
 
 class FlowError(Exception):
@@ -99,11 +97,19 @@ class Answer:
 class Context:
     """What a step can see and use."""
 
-    def __init__(self, run: Run, step: str, agent: Agent, roster: Roster | None = None):
+    def __init__(
+        self,
+        run: Run,
+        step: str,
+        agent: Agent,
+        roster: Roster | None = None,
+        limits: Limits | None = None,
+    ):
         self._run = run
         self._step = step
         self._agent = agent
         self._roster = roster or load()
+        self.limits = limits or load_limits()
 
     @property
     def card(self) -> str:
@@ -192,7 +198,7 @@ class Context:
         data_schema: dict[str, Any] | None = None,
     ) -> AgentReply:
         """Call the agent of this kind of task. What it used is recorded, even after an error."""
-        left = budget(self._run) - spent(self._run)
+        left = budget(self._run, self.limits) - spent(self._run)
         if left <= 0:
             raise BudgetReached("There is nothing left to spend.")
         member = self._roster.choose(task, level, self.correction)
@@ -246,8 +252,8 @@ class Context:
         self._run.save()
 
 
-def budget(run: Run) -> float:
-    return run.data.get("budget_usd", BUDGET_USD)
+def budget(run: Run, limits: Limits) -> float:
+    return run.data.get("budget_usd", limits.budget_usd)
 
 
 def spent(run: Run) -> float:
@@ -295,12 +301,18 @@ def position(run: Run, workflow: Workflow) -> Position | None:
     return Position(steps[index], index + 1, len(steps))
 
 
-def advance(run: Run, workflow: Workflow, agent: Agent, roster: Roster | None = None) -> None:
+def advance(
+    run: Run,
+    workflow: Workflow,
+    agent: Agent,
+    roster: Roster | None = None,
+    limits: Limits | None = None,
+) -> None:
     """Run the current step once and save what happened.
 
-    Without a `roster`, the one of the repository is used, and not the choices of the user.
+    Without a `roster` or `limits`, the defaults are used, and not the choices of the user.
     """
-    roster = roster or load()
+    roster, limits = roster or load(), limits or load_limits()
     data = run.data
     if data["status"] in FINISHED:
         raise FlowError(f"{run.id} is already {data['status']}.")
@@ -318,13 +330,13 @@ def advance(run: Run, workflow: Workflow, agent: Agent, roster: Roster | None = 
 
     try:
         with approve(data.get("approved", [])):
-            outcome = step.action(Context(run, step.name, agent, roster))
+            outcome = step.action(Context(run, step.name, agent, roster, limits))
         _check(outcome)
     except AgentPaused as error:
         outcome = Pause(str(error))
     except BudgetReached:
         data["running"] = False
-        _ask_for_budget(run, step)
+        _ask_for_budget(run, step, limits)
         run.save()
         return
     except NeedsApproval as error:
@@ -339,11 +351,17 @@ def advance(run: Run, workflow: Workflow, agent: Agent, roster: Roster | None = 
         return
 
     data["running"] = False
-    _apply(run, workflow, steps, step, outcome)
+    _apply(run, workflow, steps, step, outcome, limits)
     run.save()
 
 
-def answer(run: Run, workflow: Workflow, choice: str, note: str | None = None) -> None:
+def answer(
+    run: Run,
+    workflow: Workflow,
+    choice: str,
+    note: str | None = None,
+    limits: Limits | None = None,
+) -> None:
     """Record the user's decision. The next `advance` uses it."""
     data = run.data
     question = data["question"]
@@ -361,7 +379,7 @@ def answer(run: Run, workflow: Workflow, choice: str, note: str | None = None) -
     elif choice == "stop":
         _stop(run, note or "Stopped by the user.")
     elif question["kind"] == "budget":
-        data["budget_usd"] = spent(run) + BUDGET_USD
+        data["budget_usd"] = spent(run) + (limits or load_limits()).budget_usd
     elif question["kind"] == "access":
         data["approved"] = [*data.get("approved", []), question["action"]]
     else:
@@ -372,7 +390,14 @@ def answer(run: Run, workflow: Workflow, choice: str, note: str | None = None) -
     run.save()
 
 
-def _apply(run: Run, workflow: Workflow, steps: list[Step], step: Step, outcome: Outcome) -> None:
+def _apply(
+    run: Run,
+    workflow: Workflow,
+    steps: list[Step],
+    step: Step,
+    outcome: Outcome,
+    limits: Limits,
+) -> None:
     data = run.data
     if isinstance(outcome, Pause):
         data.update(status="paused", message=outcome.reason)
@@ -402,7 +427,7 @@ def _apply(run: Run, workflow: Workflow, steps: list[Step], step: Step, outcome:
         case Failed():
             run.log("failed", step=step.name, error=outcome.error)
             used = data["corrections"].get(step.corrected_by, {}).get("count", 0)
-            if step.corrected_by and used < MAX_CORRECTIONS:
+            if step.corrected_by and used < limits.corrections:
                 _go_back(run, steps, step, count=used + 1, feedback=outcome.error)
             else:
                 _ask(
@@ -446,14 +471,14 @@ def _ask(
     run.log("asked", step=step.name, question=text)
 
 
-def _ask_for_budget(run: Run, step: Step) -> None:
+def _ask_for_budget(run: Run, step: Step, limits: Limits) -> None:
     _ask(
         run,
         step,
         "budget",
         f"{step.title} reached the spending limit. This run used about US$ {spent(run):.2f} "
-        f"of US$ {budget(run):.2f}, by estimate.",
-        {"continue": f"Allow about US$ {BUDGET_USD:.2f} more", "stop": "End the run"},
+        f"of US$ {budget(run, limits):.2f}, by estimate.",
+        {"continue": f"Allow about US$ {limits.budget_usd:.2f} more", "stop": "End the run"},
     )
 
 

@@ -34,10 +34,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SKILLS = next(path for path in (ROOT / "skills", ROOT.parent / "skills") if path.is_dir())
 
 
-MAX_ROUNDS = 3
-"""How often the user can ask for changes in the same pull request."""
-MAX_PARTS = 10
-
 DECISIONS = {"include": "Accepted", "ignore": "Do not do", "later": "Left for later, do not do"}
 
 _TEXT = {"type": "string", "minLength": 1}
@@ -78,7 +74,6 @@ SPLIT_SCHEMA = {
         "parts": {
             "type": "array",
             "minItems": 1,
-            "maxItems": MAX_PARTS,
             "items": {
                 "type": "object",
                 "properties": {
@@ -404,7 +399,9 @@ class NewFeature:
     def split(self, context: Context) -> Outcome:
         prompt = self._task(context, "nagare-split")
         self._show_base(context)
-        reply = ask_agent(context, prompt, "split", "project", data_schema=SPLIT_SCHEMA)
+        reply = ask_agent(
+            context, prompt, "split", "project", data_schema=_split_schema(context.limits.parts)
+        )
         if not isinstance(reply, AgentReply):
             return reply
         parts = reply.data["parts"]
@@ -778,6 +775,11 @@ def ask_agent(
     return reply if reply.status == "done" else _ask_about(reply, building)
 
 
+def _split_schema(most: int) -> dict[str, Any]:
+    parts = SPLIT_SCHEMA["properties"]["parts"]
+    return {**SPLIT_SCHEMA, "properties": {"parts": {**parts, "maxItems": most}}}
+
+
 def _wrong_split(parts: list[dict[str, Any]], total: int) -> str | None:
     """Every criterion must be completed by exactly one part."""
     used = sorted(number for part in parts for number in part["criteria"])
@@ -799,12 +801,13 @@ def _ask_for_review(pull: PullRequest, context: Context) -> Ask:
     elif context.answer and context.answer.choice == "changes":
         text += "\nTo ask for changes, say what has to change in the note."
     options = {"merged": "I merged it"}
-    if context.rounds < MAX_ROUNDS:
+    if context.rounds < context.limits.review_rounds:
         options["changes"] = "Ask for changes, described in your note"
     else:
         text += (
-            f"\nIt already had {MAX_ROUNDS} rounds of changes. That usually means a problem in the "
-            "spec or in the design. Merge it, change the branch yourself or end the run."
+            f"\nIt already had {context.limits.review_rounds} rounds of changes. That usually "
+            "means a problem in the spec or in the design. Merge it, change the branch "
+            "yourself or end the run."
         )
     return Ask(text, options | {"stop": "End the run"})
 

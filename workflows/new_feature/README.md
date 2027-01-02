@@ -59,10 +59,10 @@ It builds one feature in a new repository, from a card of the board to the last 
 
 ## When it does not go as planned
 
-- **A check fails:** the agent that did the work gets the error and corrects it, at most twice. The second time uses a more capable model. Then the flow stops and calls you.
+- **A check fails:** the agent that did the work gets the error and corrects it, twice by default. The second time uses a more capable model. Then the flow stops and calls you.
 - **An agent is stuck:** it says why, and you answer with a note or end the run.
 - **The work goes beyond the spec:** you include it, ignore it or leave it for later, in a new card.
-- **You want changes in a pull request:** up to three rounds in each one.
+- **You want changes in a pull request:** up to three rounds in each one, by default.
 - **The card changed in the board after you approved it:** the script asks before the next part. The agents only follow what you approved.
 - **Something interrupts it:** the run is saved, and continues from the step it was in.
 
@@ -73,7 +73,10 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Parts in a feature | 10 |
 | Each call of an agent | 30 minutes |
 | Spending in a run | About US$ 20, by estimate. Then it asks if it can spend more |
-| Model of each part | By its level, in [the table of agents](../../agents/README.md) |
+| Corrections, and rounds of changes | 2 and 3 |
+| Model of each part | By its level, in [the table of agents](../../config/README.md) |
+
+Except for the time of a call, you can change all of them in [the settings](../../config/README.md).
 
 ## Weak points
 

@@ -139,7 +139,6 @@ def _program(source: Path) -> dict[str, bytes]:
     paths = [source / "scripts" / "nagare.py"]
     for name in ("adapters", "workflows"):
         paths += sorted((source / name).rglob("*.py"))
-    paths += sorted((source / "agents").glob("*.json"))
     paths.append(source / "config" / "settings.json")
     paths += sorted((source / "hooks" / "integrations").glob("*.json"))
     return {f"{PROGRAM}/{path.relative_to(source).as_posix()}": path.read_bytes() for path in paths}

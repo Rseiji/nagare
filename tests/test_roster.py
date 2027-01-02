@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from workflows.engine import roster
+from workflows.engine import config
 from workflows.engine.agent import AgentReply, FakeAgent
+from workflows.engine.config import SettingsError, user_file
 from workflows.engine.flow import Done, Failed, Step, Workflow, advance, first_step
-from workflows.engine.roster import LEVELS, RosterError, load, user_file
+from workflows.engine.roster import LEVELS, load
 from workflows.engine.state import create_run, load_run
 
 SCRIPT = Path(__file__).parent.parent / "scripts" / "nagare.py"
@@ -24,7 +25,7 @@ def mine():
         path = user_file()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text if text is not None else json.dumps({"schemaVersion": 1, **data}))
-        return load(path)
+        return load(config.load())
 
     return write
 
@@ -80,7 +81,7 @@ AGENT = {"model": "opus", "stronger": None}
         ({"text": "[]"}, "schemaVersion"),
         ({"text": '{"schemaVersion": 2}'}, "schemaVersion"),
         ({"text": '{"schemaVersion": 1, "tasks": {"fix": "light", "fix": "strong"}}'}, "twice"),
-        ({"models": {}}, "unknown field: models"),
+        ({"models": {}}, "'models' does not exist"),
         ({"tasks": []}, "'tasks' must be an object"),
         ({"tasks": {"docs": "light"}}, "no task 'docs'. The tasks are: design"),
         ({"tasks": {"build": {"huge": "light"}}}, "no level 'huge'. The levels are: simple"),
@@ -93,25 +94,24 @@ AGENT = {"model": "opus", "stronger": None}
         ({"agents": {"x": {**AGENT, "model": "--allowed-tools"}}}, "not a valid name"),
         ({"agents": {"x": {**AGENT, "stronger": "y"}}}, "'y' as the stronger"),
         ({"agents": {"strong": {**AGENT, "stronger": "light"}}}, "stronger than itself"),
+        ({"agents": {"strong": "opus"}}, "'strong' needs 'model'"),
     ],
 )
 def test_a_wrong_file_is_refused_with_its_name(mine, data, message):
-    with pytest.raises(RosterError, match=r"agents\.json") as error:
+    with pytest.raises(SettingsError, match=r"nagare/settings\.json") as error:
         mine(**data)
     assert message in str(error.value)
 
 
-def test_an_incomplete_default_is_refused(tmp_path, monkeypatch):
-    data = json.loads(roster.DEFAULTS.read_text())
+def test_an_incomplete_table_is_refused():
+    data = config.load()
     del data["tasks"]["fix"]
-    (tmp_path / "agents.json").write_text(json.dumps(data))
-    monkeypatch.setattr(roster, "DEFAULTS", tmp_path / "agents.json")
-    with pytest.raises(RosterError, match="no agent for fix"):
-        load()
+    with pytest.raises(SettingsError, match="no agent for fix"):
+        load(data)
 
 
 def test_an_unknown_task_has_no_agent():
-    with pytest.raises(RosterError, match="'cook'"):
+    with pytest.raises(SettingsError, match="'cook'"):
         load().choose("cook")
 
 
@@ -190,3 +190,18 @@ def test_a_wrong_file_stops_before_anything_happens(nagare):
     assert load_run("rse-1-1").data == before
     path.unlink()
     assert "rse-1-1: done" in nagare("run").stdout
+
+
+def test_the_command_shows_every_setting(nagare, mine):
+    mine(tasks={"fix": "strong"}, agents={"careful": AGENT}, limits={"budgetUsd": 5})
+    done = nagare("settings")
+    found = {line.split()[0]: line.split()[1:] for line in done.stdout.splitlines() if line}
+    assert found["tasks.fix"] == ["yours", '"strong"']
+    assert found["agents.careful.model"] == ["yours", '"opus"']
+    assert found["limits.budgetUsd"] == ["yours", "5"]
+    assert found["board.service"] == ["Nagare", '"linear"']
+    assert str(user_file()) in done.stdout
+    assert "GitHub, Linear are not in use" in done.stdout
+    with pytest.raises(SettingsError):
+        mine(tasks={"fix": "nobody"})
+    assert "'nobody', which does not exist" in nagare("settings").stderr
