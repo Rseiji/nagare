@@ -1,6 +1,7 @@
 ---
 name: nagare-design
 description: Proposes two different designs for an approved spec. The Nagare script gives this text to an agent; do not use it in the chat.
+disable-model-invocation: true
 ---
 
 # Design

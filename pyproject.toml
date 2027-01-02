@@ -24,4 +24,4 @@ select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF"]
 ignore = ["PTH105", "PTH123"]
 
 [tool.ruff.lint.per-file-ignores]
-"scripts/nagare.py" = ["E402"]
+"scripts/*.py" = ["E402"]

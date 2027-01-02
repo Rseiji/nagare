@@ -1,6 +1,7 @@
 ---
 name: nagare-base
 description: Sets up the minimal project that the parts of a feature will fill. The Nagare script gives this text to an agent; do not use it in the chat.
+disable-model-invocation: true
 ---
 
 # Base

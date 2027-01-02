@@ -16,21 +16,22 @@ You are the voice of the script. It decides the order, opens the agents and writ
 
 ## Commands
 
-Run them from the Nagare repository. On Windows with the repository inside WSL, put `wsl.exe -d <distribution> --cd <folder of the repository> --` before each one.
+They work from any folder. If they start with `wsl.exe`, write the path of a file the way WSL sees it, such as `/mnt/c/Users/...`.
 
 | Command | When |
 | :- | :- |
-| `python3 scripts/nagare.py start <card> --spec <file> --repository <name> --workflow new-feature` | The user saw the spec |
-| `python3 scripts/nagare.py next <run>` | To do the next step |
-| `python3 scripts/nagare.py answer <run> <choice> --note-file <file>` | The user decided. The note is optional |
-| `python3 scripts/nagare.py status <run>` | To find out where a run is |
+| `{{nagare}} start <card> --spec <file> --repository <name> --workflow new-feature` | The user saw the spec |
+| `{{nagare}} next <run>` | To do the next step |
+| `{{nagare}} answer <run> <choice> --note-file <file>` | The user decided. The note is optional |
+| `{{nagare}} status <run>` | To find out where a run is |
+| `{{nagare}} login` | Linear was not connected yet, or the access ended. The user approves it in the browser |
 
 Write the spec and the notes in files of a temporary folder, never inside a repository.
 
 ## Start
 
 1. Ask for the Linear card. If there is none, offer to create one and wait for a yes.
-2. Read `skills/nagare-spec/SKILL.md`, interview the user and write the spec.
+2. Use the `nagare-spec` skill to interview the user and write the spec.
 3. Suggest a name for the new private repository.
 4. Show the spec in the chat and adjust it until the user is satisfied. Then run `start`. If it refuses the format, fix the spec and show what changed.
 

@@ -1,6 +1,7 @@
 ---
 name: nagare-acceptance
 description: Writes the acceptance tests of one part before it is implemented. The Nagare script gives this text to an agent; do not use it in the chat.
+disable-model-invocation: true
 ---
 
 # Acceptance tests

@@ -1,6 +1,6 @@
 # Nagare
 
-Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
+Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is only the source. `scripts/install.py` copies it to the configuration folder of the user's agent tool, such as `~/.claude`, and what is installed never depends on this repository. It is not a plugin.
 
 The project is in early development. The `new-feature` workflow is complete, from the card to Done, but it has not run on a real project yet. The GitHub and Linear actions were tried on the real services, but only one by one. Run these checks before you call a change done; GitHub runs the same ones:
 
@@ -28,8 +28,9 @@ Implementation order: the workflow for a new feature in a new repository was bui
 nagare/
 ├── CLAUDE.md                 instructions for agents (this file)
 ├── README.md                 introduction for people
-├── .claude/                  makes the chat skill visible here, and asks for a click on `answer`
 ├── .github/workflows/        lint and tests on GitHub
+├── adapters/
+│   └── claude_code.py        copies Nagare to the folder of Claude Code
 ├── config/                   example of the hooks generated for each agent tool
 ├── docs/
 │   └── research/             software factory research
@@ -37,6 +38,7 @@ nagare/
 │   ├── template.json         starting point for a new integration
 │   └── integrations/         one manifest per service, such as linear.json
 ├── scripts/
+│   ├── install.py            installs or updates Nagare on this machine
 │   └── nagare.py             the command: login, start, next, run, answer and status
 ├── skills/                   how the chat and the agents do each step
 ├── tests/                    tests of the engine, the workflow and the command
@@ -52,7 +54,6 @@ Planned, not created yet. Create a folder only when its first real file exists:
 
 | Folder | Purpose |
 | :- | :- |
-| `adapters/` | One adapter per agent tool, in Python. Writes the hooks in that tool's format |
 | `agents/` | One Markdown file per agent role |
 | `instructions/` | Universal rules, copied to the user's machine |
 
@@ -92,11 +93,20 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
 - The script uses Linear through its official MCP server. The access the user gave in the browser stays in `~/.config/nagare/linear.json`, readable only by the user. Never print it, log it or pass it to an agent.
 - An interrupted step runs again from the start. A step that creates something outside the run folder must first check whether it already exists.
-- Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule in `.claude/settings.json` asks for a click each time; do not remove it or add a rule that allows the command.
+- Only `nagare answer` records a decision of the user. An agent must never run it without the user's approval. The rule that the installation adds to the user's settings asks for a click each time; do not remove it or add a rule that allows the command.
+- There is no `.claude` folder in this repository. What the user's `.claude` needs from Nagare comes from the installation, and works in any folder.
+- The installation adds to what the user has and never replaces it. It only changes its own files, and keeps a backup of what the user changed in them.
+- In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
+- There is one adapter per agent tool, in Python, in `adapters/`.
 
 ## Known weak points
 
-- The click on `nagare answer` depends on a rule that matches the text of the command, and only in a chat opened in this repository. An agent that wrote the command in another way, or edited the saved run, would get around it.
+- The click on `nagare answer` depends on a rule that matches the text of the command. An agent that wrote the command in another way, or edited the saved run, would get around it.
+- A change in this repository only reaches the user's machine when they install again. Nothing warns that the installed version is old.
+- There is no command to remove Nagare yet. Backups are never deleted either.
+- An update during a run changes the program and the skills of the next steps of that run.
+- The installation rewrites the whole settings file to add its rule. A change that another program makes in the same instant can be lost.
+- On Windows the program still runs in WSL, so the skills installed there stop working if the distribution is renamed or removed.
 - The fake agent proves the engine, not the quality of the skills.
 - The script checks that the acceptance criteria are a numbered list, not that they can be tested. That depends on the spec skill and on the user.
 - The sections of a spec are recognized by their order. Swapped sections pass the check.
