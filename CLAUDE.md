@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
 
-The project is in early development. The `new-feature` workflow goes from the spec to the merge of the last part. It does not do the final check or close the card yet. Run these checks before you call a change done; GitHub runs the same ones:
+The project is in early development. The `new-feature` workflow is complete, from the card to Done, but it has not run on a real project yet. Only the GitHub actions were tried on the real service, and nothing was written to the real Linear. Run these checks before you call a change done; GitHub runs the same ones:
 
 ```bash
 uv run ruff format --check .
@@ -20,7 +20,7 @@ They need Linux or WSL, with `bubblewrap` and `socat` installed. The tests in `t
 
 The engine uses only the Python 3.12 standard library. Ruff and pytest are for development.
 
-Implementation order: first the workflow for a new feature in a new repository, then the hooks (`configure` and the adapters).
+Implementation order: the workflow for a new feature in a new repository was built first. The hooks (`configure` and the adapters) come next.
 
 ## Folder structure
 
@@ -117,7 +117,8 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - If a vague design makes the acceptance tests wrong, the corrections are spent on code that was right.
 - A change the user asks for in a pull request can go against an acceptance test. Then the check fails until the user is called.
 - The comparison of the card with the approved spec ignores punctuation, so a small edit in it may pass.
-- The script does not check if the branch the user merged still passes together with what came after it in `main`.
+- What the user merged is only checked as a whole at the end. If that fails, the user fixes it on GitHub, because no agent works after the last merge.
+- The run ends when the card goes to Done. Cards left for later stay open under it.
 - The script does not know if a part is too big or has the wrong level. The user only sees it in the list or in the pull request.
 - With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.
 - What a used-up subscription looks like was inferred from the format of its events. It has not been seen in a real run.

@@ -1,4 +1,4 @@
-"""A new feature in a new repository. For now it ends once the last part is merged."""
+"""A new feature in a new repository, from the card to the last merge."""
 
 import ast
 import re
@@ -212,7 +212,16 @@ class NewFeature:
         # The parts are only known after the split.
         for number, part in enumerate(results.get("split", {}).get("parts", []), start=1):
             steps += self._steps_of_part(number, part["title"])
-        return steps
+        return [
+            *steps,
+            Step(
+                "final-check",
+                "Check the whole feature",
+                "the script tests every criterion in what you merged",
+                self.final_check,
+            ),
+            Step("finish", "Finish", "the script closes the card", self.finish),
+        ]
 
     def _steps_of_part(self, number: int, title: str) -> list[Step]:
         name = f"part-{number}"
@@ -479,6 +488,41 @@ class NewFeature:
         published = context.result(f"part-{number}-publish")
         return self._wait_for_merge(context, published, _part_card(context, number)["code"])
 
+    # The end.
+
+    def final_check(self, context: Context) -> Outcome:
+        """Check what is on GitHub now. If it fails, the user fixes it there and tries again."""
+        folder = context.folder("project")
+        git.open_base(folder, context.result("create-repository")["main"])
+        count = len(context.result("split")["parts"])
+        files = [_tests_file(number) for number in range(1, count + 1)]
+        missing = [file for file in files if not (folder / file).is_file()]
+        if missing:
+            return Failed(f"These acceptance tests are not in the project: {', '.join(missing)}.")
+        error = self._check(context)
+        if error:
+            return Failed(error)
+        total = len(spec.parse(context.spec).criteria)
+        return Done(summary=f"Style, types, tests and the {total} criteria passed after the merge.")
+
+    def finish(self, context: Context) -> Outcome:
+        self._move(context.card, FINISHED)
+        totals = context.totals
+        later = sum(decision["choice"] == "later" for decision in context.decisions)
+        lines = [
+            f"{context.card.upper()} is done: https://github.com/"
+            f"{context.result('create-repository')['name']}",
+            f"Parts merged: {len(context.result('split')['parts'])}",
+            f"Time, with the waiting: {totals['hours']:.1f} hours",
+            f"Agents: {totals['calls']} calls, about US$ {totals['cost_usd']:.2f}",
+            f"Checks that failed: {totals['failed_checks']}",
+            f"Times you asked for changes: {totals['redone']}",
+            f"Cards left for later: {later}",
+        ]
+        return Done(summary="\n      ".join(lines))
+
+    # What several steps share.
+
     def _record_decision(self, context: Context, number: int) -> None:
         """Write in Linear what the user decided about work outside the plan."""
         linear = self._linear()
@@ -495,8 +539,6 @@ class NewFeature:
             linear.create_subtask(feature, context.run_id, name, title, text)
         linear.move(feature, WORKING)
         linear.move(linear.card(_part_card(context, number)["code"]), WORKING)
-
-    # What several steps share.
 
     def _start_branch(self, context: Context, branch: str) -> None:
         main = context.result("create-repository")["main"]

@@ -52,6 +52,12 @@ def start_branch(folder: Path, branch: str, base: str) -> None:
     _git(folder, "switch", "--quiet", "--no-track", "--create", branch, f"origin/{base}")
 
 
+def open_base(folder: Path, base: str) -> None:
+    """Show the newest base, as it is on GitHub. What was not committed here is lost."""
+    _git(folder, *LOGIN, "fetch", "--quiet", "origin")
+    _git(folder, "switch", "--quiet", "--discard-changes", "--detach", f"origin/{base}")
+
+
 def commit(folder: Path, message: str) -> bool:
     """Commit everything that changed. Return False if nothing did."""
     _check_branch(_git(folder, "branch", "--show-current"))

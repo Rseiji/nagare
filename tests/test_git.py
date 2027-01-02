@@ -9,6 +9,7 @@ from workflows.engine.git import (
     clone,
     commit,
     files,
+    open_base,
     push,
     restore,
     start_branch,
@@ -180,3 +181,14 @@ def test_ignored_and_deleted_files_are_not_listed(copy):
     (copy / "a.log").write_text("x")
     (copy / "README.md").unlink()
     assert files(copy) == [".gitignore"]
+
+
+def test_the_newest_base_can_be_seen_again_and_again(copy, tmp_path, remote):
+    seed = tmp_path / "seed"
+    for text in ("one", "two"):
+        (seed / "README.md").write_text(text)
+        git(seed, "commit", "-q", "-a", "-m", text)
+        git(seed, "push", "-q", str(remote), "main")
+        (copy / "README.md").write_text("formatted here")
+        open_base(copy, "main")
+        assert (copy / "README.md").read_text() == text

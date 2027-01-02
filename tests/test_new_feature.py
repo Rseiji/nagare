@@ -553,8 +553,13 @@ def test_the_parts_are_built_one_by_one_after_each_merge(parts):
     assert "one.py" in session.github.files(session.github.pulls[-1]["branch"])
 
     session.github.merge()
-    assert session.answer("merged")["status"] == "done"
-    assert session.linear.cards["RSE-3"].state == "Done"
+    data = session.answer("merged")
+    assert data["status"] == "done"
+    assert (session.linear.saved.state, session.linear.cards["RSE-3"].state) == ("Done", "Done")
+    summary = data["history"][-1]["summary"]
+    assert "RSE-1 is done: https://github.com/me/contador" in summary
+    assert "Parts merged: 2" in summary
+    assert "Agents: 7 calls" in summary
     assert session.github.files() == [
         "app.py",
         "check.py",
@@ -692,3 +697,49 @@ def test_no_step_creates_anything_twice_after_a_crash(start):
         assert load_run(session.id).data["status"] != "error"
     assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 3
     assert len(session.linear.cards) == 3
+
+
+def test_the_end_checks_what_the_user_merged(parts):
+    session = parts(*both_parts(), errors=[None, None, "criterion 1 failed"])
+    session.run()
+    session.github.merge()
+    session.answer("merged")
+    session.github.merge()
+    data = session.answer("merged")
+    assert (data["status"], data["step"]) == ("waiting", "final-check")
+    assert "criterion 1 failed" in data["question"]["text"]
+    assert session.linear.saved.state != "Done"
+    assert session.answer("retry")["status"] == "done"
+    assert "Checks that failed: 1" in load_run(session.id).data["history"][-1]["summary"]
+
+
+def test_the_end_needs_all_the_acceptance_tests(parts):
+    session = parts(*both_parts())
+    session.run()
+    session.github.merge()
+    session.answer("merged")
+    session.github.merge()
+    first = session.github._git("rev-parse", "main~1")
+    session.github._git("update-ref", "refs/heads/main", first)
+    data = session.answer("merged")
+    assert data["step"] == "final-check"
+    assert "test_part_2.py" in data["question"]["text"]
+
+
+def test_a_run_cut_in_the_middle_of_an_agent_goes_on_to_the_end(parts):
+    def cut(request):
+        (request.workspace / "one.py").write_text("half")
+        raise KeyboardInterrupt
+
+    session = parts(writes_tests(1), cut, writes("one.py"), *both_parts()[2:])
+    with pytest.raises(KeyboardInterrupt):
+        session.run()
+    assert load_run(session.id).data["running"]
+    assert session.run()["step"] == "part-1-merge"
+    session.github.merge()
+    session.answer("merged")
+    session.github.merge()
+    data = session.answer("merged")
+    assert data["status"] == "done"
+    assert session.github._git("show", "main:one.py") == "x = 1"
+    assert "interrupted" in [entry["event"] for entry in data["history"]]

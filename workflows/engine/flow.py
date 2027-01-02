@@ -7,6 +7,7 @@ something outside the run folder must first check whether it already exists.
 import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -113,6 +114,20 @@ class Context:
     @property
     def run_id(self) -> str:
         return self._run.id
+
+    @property
+    def totals(self) -> dict[str, float]:
+        """What the run needed until now."""
+        data = self._run.data
+        events = [entry["event"] for entry in data["history"]]
+        started = datetime.fromisoformat(data["created_at"])
+        return {
+            "hours": (datetime.now(UTC) - started).total_seconds() / 3600,
+            "calls": len(data["calls"]),
+            "failed_checks": events.count("failed"),
+            "redone": events.count("redone"),
+            "cost_usd": spent(self._run),
+        }
 
     @property
     def decisions(self) -> list[dict[str, Any]]:
