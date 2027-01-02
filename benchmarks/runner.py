@@ -74,7 +74,10 @@ def run_all(
     chosen: list[Project], times: int, jobs: int, version: str, agent: Agent
 ) -> tuple[Path, list[dict[str, Any]]]:
     """Run each project `times` times. Keep the results and the code, and not the rest."""
-    folder = results_dir() / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    name = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    newest = max((path.name for path in results_dir().glob("*")), default="")
+    # The names give the order, and the clock of WSL sometimes goes back a few seconds.
+    folder = results_dir() / (name if name > newest else f"{newest}-2")
     folder.mkdir(parents=True, mode=0o700)
     work = folder / ".work"
     tasks = [(project, number) for number in range(1, times + 1) for project in chosen]

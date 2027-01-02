@@ -11,6 +11,7 @@ from adapters import setup
 from adapters.claude_code import InstallError
 from workflows import example
 from workflows.add_feature import workflow as add_feature
+from workflows.bugfix import workflow as bugfix
 from workflows.engine import flow, linear, mcp, state
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
@@ -22,6 +23,7 @@ from workflows.new_feature import workflow as new_feature
 WORKFLOWS: dict[str, tuple[Workflow, Agent]] = {
     "new-feature": (new_feature.WORKFLOW, ClaudeAgent()),
     "add-feature": (add_feature.WORKFLOW, ClaudeAgent()),
+    "bugfix": (bugfix.WORKFLOW, ClaudeAgent()),
     "example": (example.WORKFLOW, example.AGENT),
 }
 

@@ -34,6 +34,7 @@ from pathlib import Path
 
 COMMANDS = {commands!r}
 ACCEPTANCE = {acceptance!r}
+OPTIONS = {options!r}
 NO_TESTS = 5
 
 
@@ -49,11 +50,15 @@ for command in COMMANDS:
     results.append(code == 0 or (command[0] == "pytest" and code == NO_TESTS))
 acceptance = sorted(str(path) for path in Path().glob(ACCEPTANCE))
 if acceptance:
-    # Without conftest.py and the options of the project, because they depend on nothing else.
-    options = ["--noconftest", "-o", "addopts=", "-o", "python_functions=test"]
-    results.append(run("pytest", "-q", *options, "--import-mode=importlib", *acceptance) == 0)
+    results.append(run("pytest", *OPTIONS, *acceptance) == 0)
 sys.exit(0 if all(results) else 1)
 '''
+
+# Without conftest.py and the options of the project, because these tests depend on nothing else.
+ACCEPTANCE_OPTIONS = [
+    *("-q", "--noconftest", "--import-mode=importlib"),
+    *("-o", "addopts=", "-o", "python_functions=test"),
+]
 
 NOT_COMMITTED = [
     ".venv/",
@@ -156,7 +161,11 @@ class ExistingPython:
             uv(folder, *here, *sources, configured=True)
         uv(folder, *here, *_tools(folder))
         _show_code(folder)
-        text = CHECK.format(commands=facts["commands"], acceptance=facts["acceptance"])
+        text = CHECK.format(
+            commands=facts["commands"],
+            acceptance=facts["acceptance"],
+            options=ACCEPTANCE_OPTIONS,
+        )
         (folder / CHECK_FILE).write_text(text, encoding="utf-8")
 
     def add_libraries(self, folder: Path, libraries: list[str]) -> None:
@@ -198,6 +207,15 @@ class ExistingPython:
                 return formatted.output[-4000:]
         result = run_in_copy(folder, self.command.split(), extra)
         return None if result.code == 0 else result.output[-4000:]
+
+    def run_tests(self, folder: Path, file: str, text: str) -> tuple[list[str], str]:
+        """Run one file of tests. Return the ones that fail, or the file if it cannot run."""
+        command = ["pytest", *ACCEPTANCE_OPTIONS, "--color=no", "-rfE", file]
+        result = run_in_copy(folder, [".venv/bin/python", "-P", "-m", *command], {file: text})
+        errors = re.search(r"^ERROR ", result.output, re.MULTILINE)
+        if result.code not in (0, 1) or errors:
+            return [file], result.output[-4000:]
+        return _failing(result.output), result.output[-4000:]
 
 
 def _try(folder: Path, command: list[str]) -> sandbox.Result:

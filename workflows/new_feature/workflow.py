@@ -320,7 +320,7 @@ class NewFeature:
     def design(self, context: Context) -> Outcome:
         prompt = f"{self._skill(context, 'nagare-design')}\n\n# The approved spec\n\n{context.spec}"
         folder = self._design_folder(context)
-        reply = _ask_agent(context, prompt, "complex", folder, data_schema=DESIGN_SCHEMA)
+        reply = ask_agent(context, prompt, "complex", folder, data_schema=DESIGN_SCHEMA)
         if not isinstance(reply, AgentReply):
             return reply
         if len(reply.data["options"]) != 2 or reply.data["recommended"] not in (1, 2):
@@ -401,7 +401,7 @@ class NewFeature:
     def split(self, context: Context) -> Outcome:
         prompt = self._task(context, "nagare-split")
         self._show_base(context)
-        reply = _ask_agent(context, prompt, "complex", "project", data_schema=SPLIT_SCHEMA)
+        reply = ask_agent(context, prompt, "complex", "project", data_schema=SPLIT_SCHEMA)
         if not isinstance(reply, AgentReply):
             return reply
         parts = reply.data["parts"]
@@ -471,12 +471,12 @@ class NewFeature:
             f"{self._task(context, 'nagare-acceptance')}\n\n{_part_text(context, number)}\n\n"
             f"Write the tests of the criteria {numbers} in `{file}`."
         )
-        reply = _ask_agent(context, prompt, "medium", copy.name, can_edit=True)
+        reply = ask_agent(context, prompt, "medium", copy.name, can_edit=True)
         if not isinstance(reply, AgentReply):
             return reply
         path = copy / file
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        error = _wrong_tests(text, part["criteria"])
+        error = wrong_tests(text, part["criteria"])
         return (
             Failed(f"{file}: {error}")
             if error
@@ -619,7 +619,7 @@ class NewFeature:
     def _ask_to_edit(
         self, context: Context, prompt: str, level: Level, building: bool = False
     ) -> AgentReply | Outcome:
-        return _ask_agent(
+        return ask_agent(
             context,
             prompt,
             level,
@@ -726,7 +726,7 @@ def _part_text(context: Context, number: int) -> str:
     return "\n".join(lines)
 
 
-def _wrong_tests(text: str, criteria: list[int]) -> str | None:
+def wrong_tests(text: str, criteria: list[int]) -> str | None:
     """Each criterion needs a test with its number. Running them comes later."""
     if not text.strip():
         return "the file was not written."
@@ -747,7 +747,7 @@ def _wrong_tests(text: str, criteria: list[int]) -> str | None:
     return None
 
 
-def _ask_agent(
+def ask_agent(
     context: Context,
     prompt: str,
     level: Level,

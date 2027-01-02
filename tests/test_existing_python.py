@@ -107,6 +107,22 @@ def test_only_what_passes_today_is_used(project):
 
 
 @real
+def test_the_tests_of_a_bug_fail_or_cannot_run(tmp_path):
+    folder = create(tmp_path, {"app.py": "def double(x):\n    return 3 * x\n"})
+    python = ExistingPython()
+    python.study(folder, ACCEPTANCE)
+    test = "import app\ndef test_criterion_1_x():\n    assert app.double(1) == {}\n"
+    failing, output = python.run_tests(folder, FILE, test.format(2))
+    assert failing == [f"{FILE}::test_criterion_1_x"]
+    assert "assert 3 == 2" in output
+    assert python.run_tests(folder, FILE, test.format(3))[0] == []
+    assert python.run_tests(folder, FILE, "import nothing_here\n")[0] == [FILE]
+    fixture = "def test_criterion_1_x(unknown):\n    pass\n"
+    assert python.run_tests(folder, FILE, fixture)[0] == [FILE]
+    assert not (folder / FILE).exists()
+
+
+@real
 def test_a_project_with_a_lock_gets_the_new_library_in_it(project):
     uv = ["uv", "--no-config", "lock", "--quiet"]
     subprocess.run(uv, cwd=project, check=True)

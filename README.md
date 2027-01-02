@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a local setup where coding agents take a feature from an approved spec to reviewed pull requests, within limits you define.
 
-**Status:** early development. The workflows for a feature, in a new repository or in a Python project that already exists, are complete from a Linear card to the last merge, but they have not been proved on a real project yet.
+**Status:** early development. The workflows for a feature, in a new repository or in a Python project that already exists, and for a bug are complete from a Linear card to the last merge, but they have not been proved on a real project yet.
 
 ## Why "Nagare"
 
@@ -72,7 +72,7 @@ nagare run                                # stops with a pull request
 nagare answer rse-30-1 merged             # after you merged it on GitHub
 ```
 
-For a project that is already on GitHub, use `--workflow add-feature` and its name in `--repository`.
+For a project that is already on GitHub, use `--workflow add-feature`, or `--workflow bugfix` with a bug report, and its name in `--repository`.
 
 `rse-30-1` is the first run of the card RSE-30. When there is a question, `nagare status rse-30-1` shows the answers you can give. To ask for something different, add a note, such as `nagare answer rse-30-1 redo --note "No database"` for other designs, or `changes --note "..."` for a pull request.
 
@@ -105,6 +105,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-acceptance`](skills/nagare-acceptance/SKILL.md) and [`skills/nagare-implement`](skills/nagare-implement/SKILL.md): how one agent writes the tests of a part, and another builds it. The second is adapted from pstack.
 - [`skills/nagare-diagram`](skills/nagare-diagram/SKILL.md): how the chat draws a diagram when you ask, with the program that draws it.
 - [`skills/nagare-existing`](skills/nagare-existing/SKILL.md): what every agent also receives when the project already exists.
+- [`skills/nagare-bug-report`](skills/nagare-bug-report/SKILL.md), [`skills/nagare-reproduce`](skills/nagare-reproduce/SKILL.md) and [`skills/nagare-fix`](skills/nagare-fix/SKILL.md): how the chat writes a bug report, and how agents reproduce the bug and fix it.
 - [`skills/nagare-update`](skills/nagare-update/SKILL.md): how the chat updates Nagare when you ask.
 
 The hooks come after the workflow. Their first files are already here:
@@ -115,10 +116,11 @@ The hooks come after the workflow. Their first files are already here:
 
 ## Using Nagare
 
-There are two workflows, each with its own page and a drawing of the flow:
+There are three workflows, each with its own page and a drawing of the flow:
 
 - [`new-feature`](workflows/new_feature/README.md) builds a feature in a new repository.
 - [`add-feature`](workflows/add_feature/README.md) adds a feature to a Python project that already exists. It studies the project first, skips the base, and asks you before an old test changes.
+- [`bugfix`](workflows/bugfix/README.md) fixes a bug in a Python project that already exists. It only starts the fix after a test shows the bug and you confirm it.
 
 After the installation, open Claude Code in any folder and ask to build a feature with Nagare. This is what happens in `new-feature`:
 

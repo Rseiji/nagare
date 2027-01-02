@@ -158,6 +158,16 @@ def test_the_report_shows_the_last_result(score):
     assert text.index(runner.PASSED) < text.index("Before") < text.index("9/10")
 
 
+def test_the_order_is_right_when_the_clock_goes_back(score):
+    score("test_minus_sign")
+    folder, _ = play(EASY, work)
+    later = folder.rename(folder.with_name("29991231-000000-000000"))
+    score()
+    folder, results = play(EASY, work)
+    assert folder.name > later.name
+    assert "Before, with abc:" in runner.report(folder, results, "def")
+
+
 def test_the_command(score, monkeypatch, capsys):
     score()
     monkeypatch.setattr(nagare, "ClaudeAgent", lambda: FakeAgent(work))
