@@ -93,7 +93,7 @@ When a step starts and ends, and in `nagare status <run>`, you see who acts, how
 - **What happened:** ✅ it ended, ❌ it failed, 🔁 it goes back to an earlier step because you asked, ⚠️ it was interrupted.
 - **How the run is:** 🙋 it waits for your answer, ⏸️ it is paused, 🛑 you stopped it, ✅ it is done.
 
-Nobody knows how many steps a feature has before an agent splits it in parts. Until then the bar has one block for each step that ended, and no end: `███░…  step 4 of at least 15`. The bar counts steps, not time. The chat is only told when a step ends, so it does not show live what happens inside one. For a long failure, only the first lines appear.
+Nobody knows how many steps a feature has before an agent splits it in parts. Until then the bar has one block for each step that ended, and no end: `███░…  step 4 of at least 18`. The bar counts steps, not time. The chat is only told when a step ends, so it does not show live what happens inside one. For a long failure, only the first lines appear.
 
 To see how it works without spending tokens, use the example, with a fake agent:
 
@@ -141,6 +141,7 @@ Your settings are in one file, `~/.config/nagare/settings.json`. The installatio
 - **`board`:** which service has your cards, and the names of its states. Linear is the only one that exists today.
 - **`access`:** what is allowed in each service. Use `nagare configure` to change it, because it also writes the hooks of Claude Code. If the two are different, Nagare refuses every action.
 - **`agents` and `tasks`:** which model does each kind of task.
+- **`git`:** if each feature gathers its pull requests in a branch of its own, which you merge at the end, or if each one goes to the main branch.
 - **`limits`:** how much a run can spend, and how often something is tried before you are called.
 
 `nagare settings` shows every value in use, and which ones are yours.
@@ -200,7 +201,8 @@ After the installation, open Claude Code in any folder and ask to build a featur
 4. **Review the base:** the script creates a private repository, and an agent sets up the minimal project with lint and tests. It arrives as its own pull request.
 5. **See the parts:** an agent splits the feature into small parts. Each one becomes a subtask in the board with its own model.
 6. **Review each part:** one agent writes the acceptance tests and another implements the part without seeing them. The script checks it and opens a pull request. You merge it and say so in the chat, and only then does the next part start.
-7. **Finish:** after the last merge, the script checks every acceptance criterion again, moves the card to Done and shows the time, the failed checks and the estimated spending.
+7. **Merge the whole feature:** the parts are gathered in a branch of the feature. The script checks every acceptance criterion there and opens one last pull request, which takes everything to `main`. You can [turn this off](config/README.md), and then each part goes to `main`.
+8. **Finish:** the script checks `main`, moves the card to Done and shows the time, the failed checks and the estimated spending.
 
 Each card also gets a comment with the tokens and an estimate in dollars: a part after its merge, and the feature at the end, with the total. The estimate comes from Claude Code. With a subscription, it is not what you pay.
 

@@ -40,7 +40,7 @@ It studies the project and protects its old tests in the same way as [`add-featu
  Card in Done, with a comment of what it used
 ```
 
-There is one pull request, without designs and without parts. If a fix needs them, it is a feature: use `add-feature`.
+There is one pull request, to the main branch, without designs and without parts. If a fix needs them, it is a feature: use `add-feature`.
 
 ## Who does what
 

@@ -110,6 +110,8 @@ def test_the_user_confirms_the_bug_before_the_fix(start):
     names = session.github.files(pull["branch"])
     assert len(names) == len(OLD) + 1
     assert "left.py" not in names
+    # One pull request needs no branch to gather others.
+    assert session.targets() == [("fix/rse-1-2", "main")]
 
     session.github.merge()
     data = session.answer("merged")

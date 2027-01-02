@@ -80,7 +80,9 @@ class ExistingSession(Session):
         ):
             subprocess.run(["git", "-C", copy, *arguments], check=True, capture_output=True)
         self.project = project or FakeExisting()
-        self.workflow = add_feature.build(lambda: self.board, self.github, self.project)
+        self.workflow = add_feature.build(
+            lambda: self.board, self.github, self.project, lambda: self.feature_branch
+        )
         self.requests = []
         self.replies = [AgentReply("done", "ok", PROPOSAL), SPLIT, *replies]
         self.last_step = None
@@ -152,8 +154,10 @@ def test_the_whole_feature(start):
     session.to_the_parts()
     session.github.merge()
     session.answer("merged")
-    session.github.merge()
-    data = session.answer("merged")
+    data = session.merge()
+    assert data["step"] == "merge-feature"
+    assert session.github.files() == sorted(OLD)
+    data = session.merge()
     assert data["status"] == "done"
     assert session.board.saved.state == "finished"
     assert "https://github.com/me/contador" in data["history"][-1]["summary"]
@@ -277,7 +281,7 @@ def test_no_step_creates_anything_twice_after_a_crash(start):
             steps[data["step"]].action(Context(run, data["step"], FakeAgent(session._reply)))
         advance(load_run(session.id), session.workflow, FakeAgent(session._reply))
         assert load_run(session.id).data["status"] != "error", load_run(session.id).data["message"]
-    assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 2
+    assert [pull["state"] for pull in session.github.pulls] == ["merged"] * 3
     assert len(session.board.cards) == 3
 
 
@@ -301,3 +305,53 @@ def test_what_protects_the_project_raises_the_level(start, tests, files, level):
     session.replies[1] = AgentReply("done", "ok", {"parts": parts})
     data = session.to_the_parts()
     assert data["results"]["split"]["parts"][0]["level"] == level
+
+
+def branches(session):
+    return session.github._git("branch", "--format=%(refname:short)").splitlines()
+
+
+def test_the_branch_of_the_feature_is_only_created_after_the_design(start):
+    session = start(*part(1, "one.py"))
+    assert "go to the branch feature/rse-1-1" in session.run()["question"]["text"]
+    session.answer("approve")
+    assert branches(session) == ["main"]
+    session.last_step = "split"
+    session.answer("1")
+    assert branches(session) == ["feature/rse-1-1", "main"]
+
+
+def test_other_work_in_the_main_branch_is_kept_and_checked(start):
+    """The main branch moves during the feature, and can have any name."""
+    session = start(*part(1, "one.py"), *part(2, "two.py"))
+    github = session.github
+    github.rename_main("trunk")
+    session.to_the_parts()
+    blob = github._git("hash-object", "-w", str(github.remote / "HEAD"))
+    made = subprocess.run(
+        ["git", "-C", github.remote, "mktree"],
+        input=github._git("ls-tree", "trunk") + f"\n100644 blob {blob}\tother.py\n",
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    commit = github._git("commit-tree", made.stdout.strip(), "-p", "trunk", "-m", "other")
+    github._git("update-ref", "refs/heads/trunk", commit)
+    session.merge()
+    assert session.merge()["step"] == "merge-feature"
+    assert "other.py" not in github.files("feature/rse-1-1")
+    data = session.merge()
+    assert data["status"] == "done"
+    assert {"one.py", "two.py", "other.py"} <= set(github.files("trunk"))
+    project = load_run(session.id).path / "work" / "project"
+    assert (project / "other.py").is_file()
+    assert session.targets()[-1] == ("feature/rse-1-1", "trunk")
+
+
+def test_without_the_branch_each_part_goes_to_main(start, monkeypatch):
+    monkeypatch.setattr(ExistingSession, "feature_branch", False)
+    session = start(*part(1, "one.py"), *part(2, "two.py"))
+    session.to_the_parts()
+    session.merge()
+    assert session.merge()["status"] == "done"
+    assert session.targets() == [("feat/rse-2-part-1", "main"), ("feat/rse-3-part-2", "main")]

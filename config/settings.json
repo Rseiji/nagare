@@ -40,6 +40,9 @@
     "reproduce": "standard",
     "fix": "standard"
   },
+  "git": {
+    "featureBranch": true
+  },
   "limits": {
     "budgetUsd": 20.0,
     "corrections": 2,

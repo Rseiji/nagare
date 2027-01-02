@@ -56,6 +56,7 @@ def test_every_service_has_its_access_in_the_defaults():
         ({"access": {"linear": {"connections": [1]}}}, "'access.linear.connections' has"),
         ({"limits": {"corrections": 1.5}}, "'limits.corrections' must be a whole number"),
         ({"limits": {"corrections": -1}}, "'limits.corrections' must be 0 or more"),
+        ({"git": {"featureBranch": "no"}}, "'git.featureBranch' must be true or false"),
         ({"limits": {"parts": 0}}, "'limits.parts' must be 1 or more"),
         ({"limits": {"budgetUsd": 0}}, "'limits.budgetUsd' must be more than 0"),
         ({"limits": {"budgetUsd": float("inf")}}, "'limits.budgetUsd' must be more than 0"),

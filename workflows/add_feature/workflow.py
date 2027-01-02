@@ -15,7 +15,6 @@ from workflows.engine.flow import (
     Ask,
     Context,
     Done,
-    Failed,
     FlowError,
     Outcome,
     Redo,
@@ -26,7 +25,7 @@ from workflows.engine.flow import (
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
 from workflows.engine.github import GitHub
 from workflows.new_feature import levels, spec
-from workflows.new_feature.workflow import NewFeature, skill
+from workflows.new_feature.workflow import NewFeature, skill, wants_feature_branch
 
 MAX_DIFF = 6000
 """How much of a change the question shows. The pull request has all of it."""
@@ -80,6 +79,18 @@ class AddFeature(NewFeature):
                 self.study,
             ),
             *self._steps_to_design(),
+            *(
+                [
+                    Step(
+                        "create-branch",
+                        "Create the branch of the feature",
+                        "the script creates it on GitHub, from the main branch",
+                        self.create_branch,
+                    )
+                ]
+                if results.get("read-card", {}).get("feature_branch")
+                else []
+            ),
             *self._steps_to_build(results),
         ]
 
@@ -105,14 +116,21 @@ class AddFeature(NewFeature):
         text = f"The code will go to pull requests in {repository['name']}, which already exists."
         if not repository["private"]:
             text += " It is public, so anyone can read them."
+        text += self._about_branch(context)
         return f"{text}\n\n{_describe_check(repository['check'])}"
 
     def _design_folder(self, context: Context) -> str:
-        self._show_base(context)
+        # The branch of the feature does not exist yet.
+        git.open_base(context.folder("project"), self._repository(context)["main"])
         return "project"
 
+    def create_branch(self, context: Context) -> Outcome:
+        repository = self._repository(context)
+        branch = self._open_feature_branch(context, repository["name"], repository["main"])
+        return Done(summary=f"The parts go to {branch}.")
+
     def _show_base(self, context: Context) -> None:
-        git.open_base(context.folder("project"), self._repository(context)["main"])
+        git.open_base(context.folder("project"), self._base(context))
 
     def _risks(self, context: Context, part: dict[str, Any]) -> list[str]:
         folder, facts = context.folder("project"), self._facts(context)
@@ -168,16 +186,11 @@ class AddFeature(NewFeature):
     def _check(self, context: Context, extra: dict[str, str] | None = None) -> str | None:
         return self._project.check(context.folder("project"), self._facts(context), extra)
 
-    def final_check(self, context: Context) -> Outcome:
-        self._show_base(context)
-        self._project.install(context.folder("project"), self._facts(context))
-        outcome = super().final_check(context)
-        if isinstance(outcome, Failed):
-            return outcome
-        total = len(spec.parse(context.spec).criteria)
-        return Done(
-            summary=f"The {total} criteria and {self._checked(context)} passed after the merge."
-        )
+    def _check_merged(self, context: Context, branch: str) -> Outcome:
+        folder = context.folder("project")
+        git.open_base(folder, branch)
+        self._project.install(folder, self._facts(context))
+        return super()._check_merged(context, branch)
 
     # What the shared steps ask.
 
@@ -215,9 +228,14 @@ class AddFeature(NewFeature):
         return f"## Old tests and settings that changed, as you approved\n\n{lines}\n\n"
 
 
-def build(board: Callable[[], Board], github: GitHub, project: Project) -> Workflow:
+def build(
+    board: Callable[[], Board],
+    github: GitHub,
+    project: Project,
+    feature_branch: Callable[[], bool] = lambda: True,
+) -> Workflow:
     """Create the workflow. `board` opens the connection when a step needs it."""
-    return AddFeature(board, github, project).workflow()
+    return AddFeature(board, github, project, feature_branch).workflow()
 
 
 def _allows(decision: dict[str, Any], change: str) -> bool:
@@ -264,4 +282,4 @@ def _describe_check(facts: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-WORKFLOW = build(board_factory.connect, GitHub(), ExistingPython())
+WORKFLOW = build(board_factory.connect, GitHub(), ExistingPython(), wants_feature_branch)

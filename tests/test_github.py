@@ -28,6 +28,11 @@ elif path == "user/repos":
     answer = {{**body, "full_name": name, "clone_url": "https://github.com/" + name + ".git",
               "default_branch": "main"}}
     data["repos"][name] = answer
+elif path.endswith("/git/refs"):
+    answer = {{"ref": body["ref"], "object": {{"sha": body["sha"]}}}}
+    data["refs"][body["ref"]] = answer
+elif "/git/ref/heads/" in path:
+    answer = data["refs"].get("refs/heads/" + path.split("/git/ref/heads/")[1])
 elif parts[-1] == "pulls" and method == "POST":
     number = len(data["pulls"]) + 1
     answer = {{"number": number, "html_url": "url/" + str(number), "state": "open",
@@ -54,7 +59,7 @@ print(json.dumps(answer))
 class Server:
     def __init__(self, folder):
         self._store = folder / "store.json"
-        self._store.write_text(json.dumps({"repos": {}, "pulls": [], "calls": []}))
+        self._store.write_text(json.dumps({"repos": {}, "pulls": [], "refs": {}, "calls": []}))
         program = folder / "gh"
         program.write_text(f"#!{sys.executable}\n" + FAKE.format(store=str(self._store)))
         program.chmod(0o755)
@@ -150,6 +155,21 @@ def test_a_repository_that_cannot_be_used_is_refused(server, repos, message):
         server.github.find_repository("team/app")
 
 
+def test_a_branch_is_created_once_and_never_moved(server):
+    for commit in ("abc", "def"):
+        server.github.create_branch("me/app", "feature/rse-1-1", commit)
+    (branch,) = server.data["refs"].values()
+    assert branch == {"ref": "refs/heads/feature/rse-1-1", "object": {"sha": "abc"}}
+    assert server.count("POST") == 1
+
+
+def test_a_branch_is_not_created_without_permission(server):
+    server.blocked = "create_branch"
+    with pytest.raises(AccessError):
+        server.github.create_branch("me/app", "feature/rse-1-1", "abc")
+    assert server.data["refs"] == {}
+
+
 def open_one(server, branch="feat/x"):
     return server.github.open_pull_request("me/app", branch, "main", "Title", "Body")
 
@@ -191,6 +211,7 @@ def test_a_missing_program_is_reported():
 
 def test_every_call_is_checked_first(server):
     server.github.create_repository("app", "rse-1-1")
+    server.github.create_branch("me/app", "feature/rse-1-1", "abc")
     server.github.pull_request("me/app", open_one(server).number)
     assert len(server.checked) == len(server.data["calls"])
     used = {("github", action) for action in server.checked}

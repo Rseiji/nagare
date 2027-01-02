@@ -4,7 +4,7 @@ It builds one feature in a new repository, from a card of the board to the last 
 
 ## The flow
 
-🙋 is where it stops and waits for you.
+🙋 is where it stops and waits for you. ◆ is only with [the branch of the feature](#the-branch-of-the-feature), which is on by default.
 
 ```
  Card
@@ -13,7 +13,8 @@ It builds one feature in a new repository, from a card of the board to the last 
       ↓
  Two designs ──────────── 🙋 you choose one
       ↓
- Private repository + base of the project
+ Private repository, with the branch of the feature ◆
+ + base of the project
       ↓
  Pull request of the base 🙋 you merge it
       ↓
@@ -33,6 +34,10 @@ It builds one feature in a new repository, from a card of the board to the last 
       ↓
  Final check of every criterion
       ↓
+ One pull request with the whole feature ◆ ── 🙋 you merge it in main
+      ↓
+ The same check, in main ◆
+      ↓
  Card in Done, with a comment of what everything used
 ```
 
@@ -46,7 +51,7 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Design | Agent | Proposes two designs and recommends one. It cannot edit files |
 | Choose the design | You | Pick one, or ask for other options |
 | Save the design | Script | Writes your choice in the card |
-| Create the repository | Script | Creates it, private, and installs only the libraries of the design |
+| Create the repository | Script | Creates it, private, with the branch of the feature, and installs only the libraries of the design |
 | Build the base | Agent | Sets up the minimal project, without the feature |
 | Check the base | Script | Runs style, types and tests |
 | Review the base | You | The script opens the pull request, and you merge it |
@@ -56,8 +61,23 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Build a part | Another agent | Builds it, without seeing those tests |
 | Check a part | Script | Runs style, types, all the tests and the criteria |
 | Review a part | You | The script opens the pull request, and you merge it. Then it comments in the card of the part what its agents used |
-| Final check | Script | Checks what is in `main` after the last merge |
+| Final check | Script | Checks all the parts together, after the last one is merged |
+| Review the feature | You | The script opens one pull request with everything, and you merge it in `main` |
+| Check the main branch | Script | Does the final check again, in `main` |
 | Finish | Script | Moves the card to Done, comments what the whole feature used and shows the summary |
+
+## The branch of the feature
+
+| `git.featureBranch` | Where the pull requests go |
+| :- | :- |
+| `true`, the default | The base and the parts go to `feature/<run>`, such as `feature/rse-30-1`. One last pull request takes the whole feature to the main branch |
+| `false` | Each one goes to the main branch |
+
+With it, nothing of an unfinished feature is in the main branch, and one merge brings all of it. The script creates the branch and opens the pull requests, and only you merge. You can use a squash in any of them.
+
+To change something before the last merge, send it to the branch of the feature. The script checks the main branch after that merge, so your change is checked too.
+
+The choice is in [the settings](../../config/README.md). A run keeps the one it started with.
 
 ## When it does not go as planned
 
@@ -103,6 +123,8 @@ It is a comment, and not in the text of the card, because the script compares th
 
 ## Weak points
 
+- If the main branch changes during a long feature, the last pull request can have conflicts, and you solve them on GitHub. The script does not bring the changes of the main branch to the branch of the feature.
+- The problems with the other work of the main branch only appear after the last merge, when the script checks it. The CI of the project, if it has one, can find them before.
 - The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
 - A run that you end before the finish leaves no total in the card of the feature.
 - Each line is rounded to cents, and the total is their sum. It can differ by a few cents from the one in the summary.
