@@ -121,6 +121,8 @@ def _advance(run: Run) -> None:
             print("      It was interrupted before, so it ran again from the start.")
         if entry["event"] == "failed":
             print(f"      Failed: {entry['error']}")
+        if entry["event"] == "finished" and entry.get("summary"):
+            print(f"      {entry['summary']}")
 
 
 def _status(run: Run) -> str:

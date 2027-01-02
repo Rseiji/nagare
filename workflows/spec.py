@@ -69,6 +69,14 @@ def card_text(spec: str, original: str, design: str = "") -> str:
     return "\n\n".join(part for part in parts if part)
 
 
+def part_text(part: dict[str, Any], criteria: list[str], model: str) -> str:
+    """The text of the subtask of one part."""
+    lines = [part["description"], "", "**Acceptance criteria**", ""]
+    lines += [f"{number}. {criteria[number - 1]}" for number in sorted(part["criteria"])]
+    lines += ["", f"**Model:** {model}, level {part['level']}. {part['reason']}"]
+    return "\n".join(lines)
+
+
 def design_text(option: dict[str, Any], heading: str = "## Chosen design") -> str:
     """Show one design option in Markdown."""
     lines = [f"{heading}: {option['name']}", "", option["summary"], "", "**Modules**", ""]

@@ -40,6 +40,8 @@ class Done:
     """The step finished. `data` must be JSON and is available to later steps."""
 
     data: dict[str, Any] = field(default_factory=dict)
+    summary: str = ""
+    """What to tell the user. Nothing is decided by it."""
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,18 @@ class Context:
     def repository(self) -> str:
         """The name the user approved for the new repository."""
         return self._run.data["repository"]
+
+    @property
+    def run_id(self) -> str:
+        return self._run.id
+
+    @property
+    def rounds(self) -> int:
+        """How many times the user asked, in this step, for the work to be redone."""
+        return sum(
+            entry["event"] == "redone" and entry["step"] == self._step
+            for entry in self._run.data["history"]
+        )
 
     def folder(self, name: str) -> Path:
         """A folder of this run where an agent can work."""
@@ -303,7 +317,7 @@ def _apply(run: Run, workflow: Workflow, steps: list[Step], step: Step, outcome:
             data["results"][step.name] = outcome.data
             steps = workflow.steps(data["results"])
             following = _index(steps, step.name) + 1
-            run.log("finished", step=step.name)
+            run.log("finished", step=step.name, summary=outcome.summary)
             if following < len(steps):
                 data["step"] = steps[following].name
             else:

@@ -1,8 +1,11 @@
+import subprocess
+
 import pytest
 
 from workflows import new_feature, spec
 from workflows.engine.agent import AgentReply, FakeAgent
-from workflows.engine.flow import FlowError, advance, answer, first_step
+from workflows.engine.flow import Context, FlowError, advance, answer, first_step
+from workflows.engine.github import GitHubError, PullRequest, Repository
 from workflows.engine.linear import Card
 from workflows.engine.state import create_run, load_run
 
@@ -45,46 +48,160 @@ PROPOSAL = {
 }
 
 
+PARTS = [
+    {
+        "title": "Conta",
+        "description": "O comando conta.",
+        "criteria": [1],
+        "level": "simple",
+        "reason": "Um módulo.",
+    },
+    {
+        "title": "Avisa",
+        "description": "Trata o erro.",
+        "criteria": [2],
+        "level": "medium",
+        "reason": "Um erro.",
+    },
+]
+
+
 class FakeLinear:
+    """Keeps the cards in memory. The feature is RSE-1, and each new card gets the next code."""
+
     def __init__(self, description="Quero contar palavras."):
-        self.saved = Card("id", "RSE-1", "Contador", description, "Todo", "url", "team", None)
-        self.states = []
+        self.cards = {
+            "RSE-1": Card("id", "RSE-1", "Contador", description, "Todo", "url", "team", None)
+        }
+        self.created = {}
+        self.comments = {}
+        self.moves = []
+
+    @property
+    def saved(self):
+        return self.cards["RSE-1"]
+
+    @property
+    def states(self):
+        """The states of the feature, without repetition in a row."""
+        states = [state for code, state in self.moves if code == "RSE-1"]
+        return [state for i, state in enumerate(states) if i == 0 or state != states[i - 1]]
 
     def card(self, code):
-        assert code == "rse-1"
-        return self.saved
+        return self.cards[code.upper()]
 
-    def _change(self, **values):
-        self.saved = Card(**{**self.saved.__dict__, **values})
-        return self.saved
+    def _change(self, card, **values):
+        self.cards[card.code] = Card(**{**self.cards[card.code].__dict__, **values})
+        return self.cards[card.code]
 
     def describe(self, card, description):
-        return self._change(description=description)
+        return self._change(card, description=description)
 
     def move(self, card, state):
-        self.states.append(state)
-        return self._change(state=state)
+        self.moves.append((card.code, state))
+        return self._change(card, state=state)
+
+    def create_subtask(self, parent, run_id, name, title, description):
+        key = (run_id, name)
+        if key not in self.created:
+            code = f"RSE-{len(self.cards) + 1}"
+            self.created[key] = code
+            self.cards[code] = Card(code, code, title, description, "Backlog", "url", "team", None)
+        return self.cards[self.created[key]]
+
+
+class FakeGitHub:
+    """Keeps the repository in a folder, so git works for real."""
+
+    def __init__(self, folder):
+        self.remote = folder / "remote.git"
+        self.owner = None
+        self.pulls = []
+
+    def _git(self, *arguments):
+        done = subprocess.run(
+            ["git", "-C", str(self.remote), *arguments], check=True, capture_output=True, text=True
+        )
+        return done.stdout.strip()
+
+    def create_repository(self, name, run_id):
+        if self.owner is None:
+            self.owner = run_id
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True)
+            tree = self._git("write-tree")
+            self._git("update-ref", "refs/heads/main", self._git("commit-tree", tree, "-m", "new"))
+        elif self.owner != run_id:
+            raise GitHubError("already exists")
+        return Repository(f"me/{name}", str(self.remote), "main")
+
+    def open_pull_request(self, repository, branch, base, title, body):
+        found = [pull for pull in self.pulls if pull["branch"] == branch]
+        if not found:
+            found = [{"branch": branch, "title": title, "body": body, "state": "open"}]
+            self.pulls += found
+        return self.pull_request(repository, self.pulls.index(found[0]) + 1)
+
+    def pull_request(self, repository, number):
+        return PullRequest(number, f"url/{number}", self.pulls[number - 1]["state"])
+
+    def merge(self):
+        """What the user does on GitHub with the newest pull request."""
+        pull = self.pulls[-1]
+        self._git("update-ref", "refs/heads/main", f"refs/heads/{pull['branch']}")
+        pull["state"] = "merged"
+
+    def files(self, branch="main"):
+        return self._git("ls-tree", "-r", "--name-only", branch).splitlines()
+
+
+class FakeProject:
+    """Installs nothing. Its check gives the answers of a list, and then passes."""
+
+    command = "check"
+    protected = ("check.py",)
+
+    def __init__(self, *errors):
+        self.errors = list(errors)
+        self.libraries = None
+
+    def set_up(self, folder, name, libraries):
+        self.libraries = libraries
+        (folder / "check.py").write_text("the check")
+
+    def check(self, folder, extra=None):
+        return self.errors.pop(0) if self.errors else None
+
+
+@pytest.fixture(autouse=True)
+def identity(monkeypatch):
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.com")
 
 
 class Session:
     """One run of the workflow, read from the disk before each command."""
 
-    def __init__(self, linear, *replies):
+    def __init__(self, linear, *replies, github=None, project=None):
         self.linear = linear
-        self.workflow = new_feature.build(lambda: linear)
+        self.github = github
+        self.project = project or FakeProject()
+        self.workflow = new_feature.build(lambda: linear, github, self.project)
         self.requests = []
         self.replies = list(replies) or [AgentReply("done", "ok", PROPOSAL)]
+        self.last_step = "create-repository"
         self.id = create_run(
             self.workflow.name, "RSE-1", SPEC, first_step(self.workflow), "contador"
         ).id
 
     def _reply(self, request):
         self.requests.append(request)
-        return self.replies.pop(0)
+        reply = self.replies.pop(0)
+        return reply(request) if callable(reply) else reply
 
     def run(self):
         run = load_run(self.id)
-        while run.data["status"] == "ready":
+        while run.data["status"] == "ready" and run.data["step"] != self.last_step:
             advance(run, self.workflow, FakeAgent(self._reply))
         return run.data
 
@@ -120,7 +237,7 @@ def test_the_approved_spec_and_the_chosen_design_go_to_the_card():
     assert linear.states == ["In Progress", "In Review"]
 
     data = session.answer("2")
-    assert data["status"] == "done"
+    assert data["step"] == "create-repository"
     assert "## Chosen design: Two files" in linear.saved.description
     assert linear.saved.description.endswith("## Original request\n\nQuero contar palavras.")
     assert linear.saved.state == "In Progress"
@@ -149,7 +266,7 @@ def test_the_user_can_ask_for_other_designs_as_often_as_needed():
         assert data["step"] == "choose-design"
     assert [request.correction for request in session.requests] == [0, 0, 0, 0]
     assert session.requests[1].feedback == "sem classes"
-    assert session.answer("1")["status"] == "done"
+    assert session.answer("1")["step"] == "create-repository"
 
 
 def test_a_stuck_agent_calls_the_user_and_gets_the_note():
@@ -173,6 +290,9 @@ def test_a_second_run_does_not_pile_up_text_in_the_card():
     first.answer("approve")
     first.answer("1")
     once = linear.saved.description
+    finished = load_run(first.id)
+    finished.data["status"] = "stopped"
+    finished.save()
     second = Session(linear)
     second.run()
     second.answer("approve")
@@ -216,3 +336,166 @@ def test_the_example_in_the_spec_skill_follows_the_format():
 
 def test_the_header_of_a_skill_does_not_reach_the_agent():
     assert "description:" not in new_feature.skill("nagare-design")
+
+
+@pytest.mark.parametrize("name", ["--index-url=x", "git+https://x", "two words"])
+def test_a_library_that_is_not_a_plain_name_goes_back_to_the_agent(name):
+    bad = {**PROPOSAL, "options": [option("One"), option("Two")]}
+    bad["options"][1]["libraries"] = [{"name": name, "reason": "x"}]
+    session = Session(
+        FakeLinear(), AgentReply("done", "ok", bad), AgentReply("done", "ok", PROPOSAL)
+    )
+    session.run()
+    assert session.answer("approve")["step"] == "choose-design"
+    assert name in session.requests[1].feedback
+
+
+# The base and the split.
+
+
+def writes(name="app.py", text="x = 1\n", summary="wrote it"):
+    """An agent that writes a file in its copy."""
+
+    def reply(request):
+        (request.workspace / name).write_text(text)
+        return AgentReply("done", summary)
+
+    return reply
+
+
+SPLIT = AgentReply("done", "ok", {"parts": PARTS})
+
+
+@pytest.fixture
+def start(tmp_path):
+    """A session that is already at the base, with the design chosen."""
+
+    def create(*replies, project=None):
+        session = Session(
+            FakeLinear(),
+            AgentReply("done", "ok", PROPOSAL),
+            *replies,
+            github=FakeGitHub(tmp_path),
+            project=project,
+        )
+        session.last_step = "base"
+        session.run()
+        session.answer("approve")
+        session.answer("1")
+        session.last_step = None
+        return session
+
+    return create
+
+
+def test_the_base_goes_to_a_pull_request_and_waits_for_the_merge(start):
+    session = start(writes(summary="Made the base."), SPLIT)
+    data = session.run()
+    assert (data["status"], data["step"]) == ("waiting", "merge-base")
+    (pull,) = session.github.pulls
+    assert pull["branch"] == "chore/rse-1-base"
+    assert "Made the base." in pull["body"]
+    assert session.github.files() == []
+    assert session.github.files(pull["branch"]) == ["app.py", "check.py"]
+    assert session.linear.saved.state == "In Review"
+    assert session.project.libraries == []
+
+    data = session.answer("merged")
+    assert data["step"] == "merge-base"
+    assert "not merged yet" in data["question"]["text"]
+
+    session.github.merge()
+    data = session.answer("merged")
+    assert data["status"] == "done"
+    assert session.linear.saved.state == "In Progress"
+
+
+def test_the_base_agent_can_edit_and_run_only_the_check(start):
+    session = start(writes())
+    session.run()
+    request = session.requests[1]
+    assert (request.model, request.can_edit, request.check_command) == ("sonnet", True, "check")
+    assert "## Chosen design: One file" in request.prompt
+    assert request.workspace.name == "project"
+
+
+def test_a_base_that_fails_is_corrected_twice_and_then_the_user_is_called(start):
+    project = FakeProject("error 1", "error 2", "error 3")
+    session = start(writes(), writes(), writes(), project=project)
+    data = session.run()
+    assert (data["status"], data["step"]) == ("waiting", "check-base")
+    assert "error 3" in data["question"]["text"]
+    assert [request.feedback for request in session.requests[1:]] == [None, "error 1", "error 2"]
+    assert [request.model for request in session.requests[1:]] == ["sonnet", "sonnet", "opus"]
+    assert session.github.pulls == []
+
+
+def test_a_change_in_the_check_is_undone_and_refused(start):
+    session = start(writes("check.py", "pass"), writes())
+    assert session.run()["step"] == "merge-base"
+    assert "cannot change" in session.requests[2].feedback
+    branch = session.github.pulls[0]["branch"]
+    assert session.github._git("show", f"{branch}:check.py") == "the check"
+
+
+def test_changes_go_to_the_same_pull_request_at_most_three_times(start):
+    session = start(*[writes(text=f"x = {i}\n") for i in range(4)])
+    data = session.run()
+    assert "say what has to change" in session.answer("changes")["question"]["text"]
+    for i in range(1, 4):
+        assert "changes" in data["question"]["options"]
+        data = session.answer("changes", f"change {i}")
+        assert data["step"] == "merge-base"
+        assert session.requests[-1].feedback == f"change {i}"
+    assert list(data["question"]["options"]) == ["merged", "stop"]
+    assert "3 rounds" in data["question"]["text"]
+    assert len(session.github.pulls) == 1
+    assert session.github._git("show", "chore/rse-1-base:app.py") == "x = 3"
+
+
+def test_a_closed_pull_request_does_not_count_as_approved(start):
+    session = start(writes())
+    session.run()
+    session.github.pulls[0]["state"] = "closed"
+    data = session.answer("merged")
+    assert data["step"] == "merge-base"
+    assert "closed without a merge" in data["question"]["text"]
+
+
+def test_each_part_becomes_one_subtask(start):
+    session = start(writes(), SPLIT)
+    session.run()
+    session.github.merge()
+    data = session.answer("merged")
+    assert data["results"]["publish-parts"]["cards"][1]["code"] == "RSE-3"
+    text = session.linear.cards["RSE-3"].description
+    assert '2. Se o arquivo não existe, mostra "não encontrado".' in text
+    assert "**Model:** sonnet, level medium. Um erro." in text
+    finished = [entry for entry in data["history"] if entry["event"] == "finished"]
+    assert "1. Conta (simple, haiku)" in finished[-2]["summary"]
+
+
+@pytest.mark.parametrize("criteria", [[[1], [1]], [[1], [1, 2]], [[1, 2], []], [[1], [3]]])
+def test_a_split_that_does_not_cover_the_spec_is_refused(start, criteria):
+    parts = [{**part, "criteria": numbers} for part, numbers in zip(PARTS, criteria, strict=True)]
+    session = start(writes(), AgentReply("done", "ok", {"parts": parts}), SPLIT)
+    session.run()
+    session.github.merge()
+    assert session.answer("merged")["status"] == "done"
+    assert "from 1 to 2" in session.requests[-1].feedback
+    assert len(session.linear.cards) == 3
+
+
+def test_no_step_creates_anything_twice_after_a_crash(start):
+    """Each step is done, its result is lost, and it runs again."""
+    session = start(writes(), writes(), SPLIT, SPLIT)
+    steps = session.workflow.steps({})
+    for step in steps[7:]:
+        run = load_run(session.id)
+        if step.name == "merge-base":
+            session.github.merge()
+        step.action(Context(run, step.name, FakeAgent(session._reply)))
+        advance(load_run(session.id), session.workflow, FakeAgent(session._reply))
+    assert load_run(session.id).data["status"] == "done"
+    assert len(session.github.pulls) == 1
+    assert len(session.linear.cards) == 3

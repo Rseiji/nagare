@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a local setup where coding agents take a feature from an approved spec to reviewed pull requests, within limits you define.
 
-**Status:** early development. The workflow goes from a Linear card to an approved spec and a chosen design. It does not create the repository or write code yet.
+**Status:** early development. The workflow goes from a Linear card to a chosen design, a private repository with the base of the project, and the list of parts. It does not build the parts yet.
 
 ## Why "Nagare"
 
@@ -20,7 +20,7 @@ It also describes the intent: work moves through a fixed sequence of steps. A sc
 
 ## Entry points
 
-The command is `scripts/nagare.py`. It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `bubblewrap`, `socat`, a logged-in `gh` and a Linear key in `~/.config/nagare/linear.key`, readable only by you. To see the engine without any of that, and without spending tokens, run the example:
+The command is `scripts/nagare.py`. It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `uv`, `bubblewrap`, `socat`, a logged-in `gh` and a Linear key in `~/.config/nagare/linear.key`, readable only by you. To see the engine without any of that, and without spending tokens, run the example:
 
 ```bash
 echo "Say hello." > /tmp/spec.md
@@ -43,6 +43,7 @@ Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If s
 - [`skills/nagare-feature`](skills/nagare-feature/SKILL.md): how the chat starts and follows the workflow.
 - [`skills/nagare-spec`](skills/nagare-spec/SKILL.md): how the chat interviews you, and the format of a spec.
 - [`skills/nagare-design`](skills/nagare-design/SKILL.md): how an agent proposes two designs. Adapted from pstack, under the MIT License.
+- [`skills/nagare-base`](skills/nagare-base/SKILL.md) and [`skills/nagare-split`](skills/nagare-split/SKILL.md): how agents set up the project and split the feature. The second is adapted from pstack.
 
 The hooks come after the workflow. Their first files are already here:
 
@@ -52,13 +53,13 @@ The hooks come after the workflow. Their first files are already here:
 
 ## Using the repository
 
-The first workflow builds a new feature in a new repository. Open Claude Code in this folder and ask to build a feature with Nagare. Steps 1 to 3 work today; the others are planned:
+The first workflow builds a new feature in a new repository. Open Claude Code in this folder and ask to build a feature with Nagare. Steps 1 to 5 work today; the others are planned:
 
 1. **Ask:** describe the feature in the chat, starting from a Linear card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.
 3. **Choose the design:** an agent proposes two options and recommends one. You pick.
 4. **Review the base:** the script creates a private repository, and an agent sets up the minimal project with lint and tests. It arrives as its own pull request.
-5. **Follow the parts:** the feature is split into small parts, each one a Linear subtask with its own agent and model.
+5. **See the parts:** an agent splits the feature into small parts. Each one becomes a Linear subtask with its own model.
 6. **Review each part:** an agent implements it, the script checks it and opens a pull request. You merge it and say so in the chat, and only then does the next part start.
 7. **Finish:** with the last part, the script checks every acceptance criterion. After the last merge, it moves the card to Done.
 

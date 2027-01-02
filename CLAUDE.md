@@ -2,7 +2,7 @@
 
 Nagare is a personal software factory: a script drives the flow, and coding agents do the work inside each step. This repository is the source. Scripts will later copy or convert its files into each agent tool's configuration folder, so it is not a plugin.
 
-The project is in early development. The `new-feature` workflow goes from the spec to the chosen design. It does not create the repository or write code yet. Run these checks before you call a change done; GitHub runs the same ones:
+The project is in early development. The `new-feature` workflow goes from the spec to the base of the project and the list of parts. It does not build the parts yet. Run these checks before you call a change done; GitHub runs the same ones:
 
 ```bash
 uv run ruff format --check .
@@ -16,7 +16,7 @@ Some tests open the real Claude Code and use the subscription, so they are skipp
 NAGARE_REAL_AGENT=1 uv run pytest tests/test_claude_real.py
 ```
 
-They need Linux or WSL, with `bubblewrap` and `socat` installed.
+They need Linux or WSL, with `bubblewrap` and `socat` installed. The tests in `tests/test_python_project.py` need `bubblewrap` too. GitHub skips them, so run them here when you change `sandbox.py` or `python_project.py`.
 
 The engine uses only the Python 3.12 standard library. Ruff and pytest are for development.
 
@@ -41,9 +41,10 @@ nagare/
 ├── skills/                   how the chat and the agents do each step
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
-    ├── engine/               steps, limits, saved state, agent, git, GitHub and Linear
+    ├── engine/               steps, limits, saved state, agent, sandbox, git, GitHub and Linear
     ├── example.py            small flow with a fake agent
     ├── new_feature.py        the steps of a new feature in a new repository
+    ├── python_project.py     the Python project it creates, and its check
     └── spec.py               format of the spec and of the card
 ```
 
@@ -85,6 +86,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - Final rules are written directly in each tool's hooks file. There is no separate permissions file and no runtime command that evaluates them.
 - Agents opened by the script read, edit, test and lint only inside an isolated copy of the project. Commits, GitHub, pull requests and Linear belong to the script.
 - A failed check gets at most two corrections, and the second uses a more capable model. After that, the flow stops and calls the user.
+- Code written by an agent only runs in the sandbox, also when the script checks it. The script installs the libraries, and only the ones in the approved design.
 - The script decides by what it checks itself. The agent's summary is only shown to the user.
 - The engine gives an agent the least it needs: a copy of the project, the file tools, one check command, no network and no connections. Nothing in `.git` or `.claude` may change, because it could run outside the sandbox later.
 - The script never merges, deletes, forces a push, writes to `main` or `develop`, or makes a repository public. Do not add an action like these without asking the user.
@@ -104,7 +106,12 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The script uses the user's whole `gh` login, so its limits exist only in this code.
 - A repository is recognized as ours by its description. If the user edits it before the run saves the step, the script stops as if the name were taken.
 - Linear may rewrite the Markdown it receives, so comparing a card with the saved spec can show a difference that nobody made.
-- The check command runs without network and cannot read the home folder. A tool installed there, such as `uv` or a Python it downloaded, does not work inside it yet.
+- The check command runs without network and cannot read the home folder, so the projects use `/usr/bin/python3`. A feature that needs the network can only be tested with a fake one.
+- The libraries come from names an agent wrote and the user approved. A wrong name that exists on PyPI is installed. Packages that run their own code to install are refused.
+- The check undoes changes in its own files, and ignores the usual ways around it. An agent could still write a weak test, or silence a rule in the code.
+- The created projects have no check on GitHub, only the one on this machine.
+- An agent step that was interrupted continues from the files it left, and not from a clean copy.
+- The script does not know if a part is too big or has the wrong level. The user only sees it in the list or in the pull request.
 - With the home folder closed, a write outside the copy may seem to work, but the file is thrown away. This can confuse an agent.
 - What a used-up subscription looks like was inferred from the format of its events. It has not been seen in a real run.
 - A call that passes the time limit records no usage, so the spending total is lower than the real one.
