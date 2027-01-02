@@ -9,8 +9,8 @@ import pytest
 
 from benchmarks import exam
 from benchmarks.runner import projects
-from workflows import spec
 from workflows.engine.sandbox import Result
+from workflows.new_feature import spec
 
 # What is changed in the right program, and the part of the exam that must notice it.
 DEFECTS = {

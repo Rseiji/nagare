@@ -54,9 +54,11 @@ nagare/
 └── workflows/
     ├── engine/               steps, limits, saved state, agent, sandbox, git, GitHub, MCP and Linear
     ├── example.py            small flow with a fake agent
-    ├── new_feature.py        the steps of a new feature in a new repository
-    ├── python_project.py     the Python project it creates, and its check
-    └── spec.py               format of the spec and of the card
+    └── new_feature/          one folder for each workflow
+        ├── README.md         how it works, with a drawing of the flow
+        ├── workflow.py       the steps of a new feature in a new repository
+        ├── python_project.py the Python project it creates, and its check
+        └── spec.py           format of the spec and of the card
 ```
 
 Planned, not created yet. Create a folder only when its first real file exists:
@@ -107,6 +109,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The installation adds to what the user has and never replaces it. It only changes its own files, and keeps a backup of what the user changed in them.
 - The autopilot that answers in the place of the user lives only in `benchmarks/`, with the fake GitHub and Linear. Never connect it to the real ones.
 - The agents never see an exam of the benchmark. Do not mention one in a skill or in a prompt.
+- Each workflow has its own folder in `workflows/`, with a README that draws its flow. Update the README when you change its steps.
 - There is one entry point, the `nagare` command in `scripts/nagare.py`. A new action is a subcommand, not another script.
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
 - There is one adapter per agent tool, in Python, in `adapters/`.

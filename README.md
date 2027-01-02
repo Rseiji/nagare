@@ -107,7 +107,7 @@ The hooks come after the workflow. Their first files are already here:
 
 ## Using Nagare
 
-The first workflow builds a new feature in a new repository. After the installation, open Claude Code in any folder and ask to build a feature with Nagare. This is what happens:
+The first workflow builds a new feature in a new repository. [Its own page](workflows/new_feature/README.md) has a drawing of the flow, who does each step and the limits. After the installation, open Claude Code in any folder and ask to build a feature with Nagare. This is what happens:
 
 1. **Ask:** describe the feature in the chat, starting from a Linear card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.

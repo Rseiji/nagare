@@ -1,10 +1,11 @@
 import pytest
 
 from benchmarks.fakes import FakeGitHub, FakeLinear
-from workflows import new_feature, spec
 from workflows.engine.agent import AgentReply, FakeAgent
 from workflows.engine.flow import Context, FlowError, advance, answer, first_step
 from workflows.engine.state import create_run, load_run
+from workflows.new_feature import spec
+from workflows.new_feature import workflow as new_feature
 
 SPEC = """# Contador de palavras
 

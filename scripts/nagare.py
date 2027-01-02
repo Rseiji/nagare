@@ -9,13 +9,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from adapters import setup
 from adapters.claude_code import InstallError
-from workflows import example, new_feature
+from workflows import example
 from workflows.engine import flow, linear, mcp, state
 from workflows.engine.agent import Agent
 from workflows.engine.claude import ClaudeAgent
 from workflows.engine.flow import FlowError, Workflow
 from workflows.engine.mcp import McpError
 from workflows.engine.state import Run, StateError
+from workflows.new_feature import workflow as new_feature
 
 WORKFLOWS: dict[str, tuple[Workflow, Agent]] = {
     "new-feature": (new_feature.WORKFLOW, ClaudeAgent()),
