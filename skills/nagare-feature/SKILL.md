@@ -52,12 +52,8 @@ If the request does not make it clear, ask. Never choose a repository that the u
 
 Repeat until the run is done, stopped or waiting:
 
-1. Say which step comes now. Run `next` in the background, because a step with an agent can take up to 30 minutes.
-2. When it ends, tell the user what happened in one or two sentences, in their language, with the position first:
-
-   > 🔧 **[4/15] Design** ▰▰▰▱▱▱▱▱▱▱ The agent proposed two designs.
-
-   Use 🔧 while it works, 🙋 when it needs the user, ⏸️ when it is paused, ✅ when it is done and ❌ when it failed.
+1. Run `next` in the background, because a step with an agent can take up to 30 minutes.
+2. When it ends, show the progress that the command printed: the lines with the emoji, the bar and the step. Copy them as they are, in a code block. Do not draw a bar, count steps or choose an emoji yourself. Then tell the user what happened in one or two sentences, in their language.
 
 What to do with each status:
 

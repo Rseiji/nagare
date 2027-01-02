@@ -59,7 +59,7 @@ nagare/
 ├── skills/                   how the chat and the agents do each step. A tool that only one skill uses is in its folder
 ├── tests/                    tests of the engine, the workflow and the command
 └── workflows/
-    ├── engine/               steps, limits, saved state, agent, the settings, the check of the access rules, sandbox, git, GitHub, MCP, the board and Linear
+    ├── engine/               steps, limits, saved state, agent, the settings, the check of the access rules, the messages of the progress, sandbox, git, GitHub, MCP, the board and Linear
     ├── example.py            small flow with a fake agent
     ├── add_feature/          a feature in a Python project that already exists
     │   ├── README.md         how it works, with a drawing of the flow
@@ -99,7 +99,7 @@ Everything goes through `nagare`, which is `scripts/nagare.py`. Each command has
 | `nagare next [<run>]` | Runs one step and stops |
 | `nagare run [<run>]` | Runs steps until the end, or until the user is needed |
 | `nagare answer <run> <choice> [--note <text>] [--note-file <file>]` | Records a decision of the user. It takes only one of the two notes, and needs their click |
-| `nagare status [<run>]` | Shows a run, or lists all of them |
+| `nagare status [<run>]` | Shows a run and its progress, or lists all of them |
 | **Board** | |
 | `nagare board search <text>` | Finds cards by words |
 | `nagare board show <card>` | Shows a card and its comments |
@@ -177,6 +177,7 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - In a skill, write `{{nagare}}` where the command goes. The installation replaces it with the real path.
 - A diagram only appears when the user asks. The chat says what is in it, and the code decides the places.
 - There is one adapter per agent tool, in Python, in `adapters/`.
+- The command draws the progress of a run, in `workflows/engine/progress.py`, and the chat only copies it. The output has no colors and no cursor movement. The description of a step names who acts first: the script, an agent or you.
 
 ## Known weak points
 
@@ -189,6 +190,12 @@ Each file in `hooks/integrations/` describes one service and follows `hooks/temp
 - The installation rewrites the whole settings file to add its rule. A change that another program makes in the same instant can be lost.
 - On Windows the program still runs in WSL, so the skills installed there stop working if the distribution is renamed or removed.
 - The fake agent proves the engine, not the quality of the skills. The benchmark tries them, but only on small and clean projects, and its results vary.
+- The chat is only told when a step ends, so the progress inside a step does not appear live. A step with an agent can take 30 minutes.
+- Nobody knows the total of steps before the feature is split in parts. Until then the bar has no end and the total is "at least", so it does not say how much is left.
+- `progress.py` knows the step that creates the others by its name, `split`. A new workflow that does it in a step with another name would show a total that grows.
+- The bar counts steps, not time. It also goes back when a step has to be done again.
+- The chat copies the progress, so it can still leave it out or change it. The titles and descriptions of the steps are in English.
+- The progress shows only the first lines of a failure. The whole text is in the question, if the corrections run out, and in the state of the run.
 - A diagram shows what the chat understood. It can be different from the code, and it does not change when the code does.
 - After the user edits the Excalidraw file, the image stays as it was. They have to export a new one there.
 - The image is an SVG, because Python alone cannot draw text in a PNG. Some programs do not show it.

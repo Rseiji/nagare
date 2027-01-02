@@ -265,6 +265,7 @@ class Step:
     name: str
     title: str
     description: str
+    """Who acts and what happens. It names the script, an agent or you first."""
     action: Callable[[Context], Outcome]
     corrected_by: str | None = None
     """The earlier step that runs again when this one fails."""
