@@ -59,6 +59,7 @@ class FakeGitHub:
     def __init__(self, folder):
         self.remote = folder / "remote.git"
         self.owner = None
+        self.private = True
         self.pulls = []
 
     def _git(self, *arguments):
@@ -76,6 +77,11 @@ class FakeGitHub:
         elif self.owner != run_id:
             raise GitHubError("already exists")
         return Repository(f"me/{name}", str(self.remote), "main")
+
+    def find_repository(self, name):
+        if self.owner is None:
+            raise GitHubError("was not found")
+        return Repository(f"me/{name}", str(self.remote), "main", self.private)
 
     def open_pull_request(self, repository, branch, base, title, body):
         found = [pull for pull in self.pulls if pull["branch"] == branch]
