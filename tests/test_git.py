@@ -176,6 +176,25 @@ def test_protected_files_go_back_to_the_last_commit(copy):
     assert files(copy) == ["README.md", "check.py", "free.txt", "safe/one.txt", "safe/two.txt"]
 
 
+def test_what_python_generates_is_removed_and_is_not_a_change(copy):
+    start_branch(copy, "feat/x", "main")
+    (copy / "safe/__pycache__").mkdir(parents=True)
+    (copy / ".gitignore").write_text("__pycache__/\n")
+    (copy / "safe/test_a.py").write_text("1")
+    commit(copy, "feat: x")
+    generated = copy / "safe/__pycache__/test_a.cpython-312.pyc"
+    generated.write_bytes(b"x")
+    assert restore(copy, ("safe",)) == []
+    assert not generated.exists()
+
+    # Anything else is still a change, also beside the generated files.
+    generated.write_bytes(b"x")
+    (copy / "safe/__pycache__/conftest.py").write_text("x")
+    (copy / "safe/loose.pyc").write_bytes(b"x")
+    assert restore(copy, ("safe",)) == ["safe/__pycache__/conftest.py", "safe/loose.pyc"]
+    assert files(copy) == [".gitignore", "README.md", "safe/test_a.py"]
+
+
 def test_ignored_and_deleted_files_are_not_listed(copy):
     (copy / ".gitignore").write_text("*.log\n")
     (copy / "a.log").write_text("x")

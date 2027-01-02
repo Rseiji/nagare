@@ -38,7 +38,43 @@ If you use WSL and open Claude Code on Windows, such as in the desktop app, add 
 
 It needs Python 3.12 on Linux or WSL. The `new-feature` workflow also needs Claude Code, `uv`, `bubblewrap`, `socat` and a logged-in `gh`. Run `nagare login` once to connect it to Linear, in the browser.
 
-To see the engine without spending tokens, run the example:
+### The commands
+
+You can type them in any terminal. In practice, the chat runs most of them for you. `nagare --help` lists all of them, and `nagare start --help` explains one.
+
+**Keep it on your machine**
+
+| Command | What it does | When to use it |
+| :- | :- | :- |
+| `nagare update` | Downloads what was merged into `main`, shows the new commits and installs them | After each merge. `--from <folder>` uses a local copy instead |
+| `nagare login` | Opens the browser to connect Nagare to Linear | Once, and again if the access is lost |
+| `python3 scripts/nagare.py install` | Installs this copy of the repository | Only the first time |
+
+**Follow a feature**
+
+| Command | What it does | When to use it |
+| :- | :- | :- |
+| `nagare start` | Creates a run from a Linear card and a file with the spec | To begin. Nothing is built yet |
+| `nagare run` | Runs the steps until it ends or needs you | To move forward |
+| `nagare next` | Runs one step and stops | To follow closely. This is what the chat does |
+| `nagare answer` | Records your decision, such as approving the spec or choosing the design | When the run stops with a question. Claude Code asks for your click |
+| `nagare status` | Shows the step, the question and the spending of a run, or lists all of them | To find out where you are |
+
+A whole feature looks like this:
+
+```bash
+nagare start RSE-30 --spec spec.md --workflow new-feature --repository my-tool
+nagare run                                # stops to ask if you approve the spec
+nagare answer rse-30-1 approve
+nagare run                                # stops with two designs
+nagare answer rse-30-1 1
+nagare run                                # stops with a pull request
+nagare answer rse-30-1 merged             # after you merged it on GitHub
+```
+
+`rse-30-1` is the first run of the card RSE-30. When there is a question, `nagare status rse-30-1` shows the answers you can give. To ask for something different, add a note, such as `nagare answer rse-30-1 redo --note "No database"` for other designs, or `changes --note "..."` for a pull request.
+
+To see how it works without spending tokens, use the example, with a fake agent:
 
 ```bash
 echo "Say hello." > /tmp/spec.md
@@ -48,16 +84,11 @@ nagare answer rse-1-1 approve
 nagare run
 ```
 
-| Command | What it does |
-| :- | :- |
-| `install` | Installs this copy of the repository |
-| `update` | Installs the newest version, from GitHub |
-| `login` | Connects Nagare to Linear, in the browser |
-| `start` | Creates a run from a card code and a spec |
-| `next` | Runs one step and stops |
-| `run` | Runs steps until the end or until you are needed |
-| `answer` | Records your decision |
-| `status` | Shows a run, or lists all of them |
+**Measure Nagare**
+
+`python3 scripts/nagare.py benchmark` builds five small projects with real agents and examines each one with tests that they never saw. It only works in this repository, and it uses your subscription. See [the benchmark](benchmarks/README.md).
+
+### Where things are
 
 Each run is saved in `~/.local/state/nagare/runs/`, outside any repository. If something interrupts it, `next` or `run` continues from the step it was in.
 

@@ -116,6 +116,32 @@ def status(options: argparse.Namespace) -> int:
     return 0
 
 
+def benchmark(options: argparse.Namespace) -> int:
+    try:
+        from benchmarks import runner
+    except ModuleNotFoundError as error:
+        raise InstallError(
+            "The benchmark is not installed. Run scripts/nagare.py in the repository."
+        ) from error
+    known = {project.name: project for project in runner.projects()}
+    unknown = [name for name in options.projects if name not in known]
+    if unknown:
+        raise FlowError(f"There is no {', '.join(unknown)}. The projects are: {', '.join(known)}.")
+    chosen = [known[name] for name in dict.fromkeys(options.projects)] or list(known.values())
+    version = setup.describe(setup.version(setup.ROOT))
+    folder, results = runner.run_all(chosen, options.times, options.jobs, version, ClaudeAgent())
+    text = runner.report(folder, results, version)
+    (folder / "report.txt").write_text(text + "\n", encoding="utf-8")
+    print(f"\n{text}")
+    return 0 if all(result["verdict"] == runner.PASSED for result in results) else 1
+
+
+def _positive(text: str) -> int:
+    if not text.isdecimal() or int(text) < 1:
+        raise argparse.ArgumentTypeError("use 1 or more")
+    return int(text)
+
+
 def _run_id(given: str | None) -> str:
     """Use the given run, or the only one that is not finished."""
     if given:
@@ -233,6 +259,14 @@ def _parser() -> argparse.ArgumentParser:
     command = commands.add_parser("status", help="show a run, or list all of them")
     command.add_argument("run", nargs="?")
     command.set_defaults(command=status)
+
+    command = commands.add_parser(
+        "benchmark", help="try Nagare on small projects, with real agents (uses the subscription)"
+    )
+    command.add_argument("projects", nargs="*", metavar="project", help="all of them, if left out")
+    command.add_argument("--times", type=_positive, default=1, help="how often to run each one")
+    command.add_argument("--jobs", type=_positive, default=3, help="how many at the same time")
+    command.set_defaults(command=benchmark)
     return parser
 
 
