@@ -51,6 +51,14 @@ class Limits:
     """The most parts that a feature can have."""
 
 
+@dataclass(frozen=True)
+class Branches:
+    feature: bool
+    """A feature has its own branch, which gathers the pull requests of its parts."""
+    merge_parts: bool
+    """The script merges those pull requests. Without that branch, it never does."""
+
+
 def user_file() -> Path:
     return config_folder() / "settings.json"
 
@@ -110,9 +118,10 @@ def limits(data: dict[str, Any] | None = None) -> Limits:
     )
 
 
-def feature_branch(data: dict[str, Any]) -> bool:
-    """Whether a feature has its own branch, which gathers the pull requests of its parts."""
-    return data["git"]["featureBranch"]
+def branches(data: dict[str, Any] | None = None) -> Branches:
+    """How the work goes to GitHub with these settings. Without them, the defaults."""
+    values = (data or read(DEFAULTS))["git"]
+    return Branches(values["featureBranch"], values["featureBranch"] and values["mergeParts"])
 
 
 def rows(data: dict[str, Any]) -> list[tuple[str, str, bool]]:

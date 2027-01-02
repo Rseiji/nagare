@@ -4,7 +4,7 @@ It builds one feature in a new repository, from a card of the board to the last 
 
 ## The flow
 
-🙋 is where it stops and waits for you. ◆ is only with [the branch of the feature](#the-branch-of-the-feature), which is on by default.
+🙋 is where it stops and waits for you. 🔀 is where the script merges, or you with `git.mergeParts` off. ◆ is only with [the branch of the feature](#the-branch-of-the-feature), which is on by default.
 
 ```
  Card
@@ -16,7 +16,7 @@ It builds one feature in a new repository, from a card of the board to the last 
  Private repository, with the branch of the feature ◆
  + base of the project
       ↓
- Pull request of the base 🙋 you merge it
+ Pull request of the base 🔀
       ↓
  Split into parts (each one is a subtask in the board)
       ↓
@@ -27,7 +27,7 @@ It builds one feature in a new repository, from a card of the board to the last 
  │      ↓                                      │
  │  the script checks it (up to 2 corrections) │
  │      ↓                                      │
- │  pull request ───── 🙋 you merge it         │
+ │  pull request 🔀                            │
  │      ↓                                      │
  │  comment in its card, with what it used     │
  └─────────────────────────────────────────────┘
@@ -54,15 +54,15 @@ It builds one feature in a new repository, from a card of the board to the last 
 | Create the repository | Script | Creates it, private, with the branch of the feature, and installs only the libraries of the design |
 | Build the base | Agent | Sets up the minimal project, without the feature |
 | Check the base | Script | Runs style, types and tests |
-| Review the base | You | The script opens the pull request, and you merge it |
+| Merge the base | Script | Opens the pull request and merges it in the branch of the feature |
 | Split the feature | Agent | Gives every criterion to exactly one part, and says what each part touches. The script gives the level |
 | Save the parts | Script | Creates a subtask in the board for each part |
 | Tests of a part | Agent | Writes at least one test for each criterion of the part |
 | Build a part | Another agent | Builds it, without seeing those tests |
 | Check a part | Script | Runs style, types, all the tests and the criteria |
-| Review a part | You | The script opens the pull request, and you merge it. Then it comments in the card of the part what its agents used |
+| Merge a part | Script | Opens the pull request and merges it in the branch of the feature. Then it comments in the card of the part what its agents used |
 | Final check | Script | Checks all the parts together, after the last one is merged |
-| Review the feature | You | The script opens one pull request with everything, and you merge it in `main` |
+| Review the feature | You | The script opens one pull request with everything. You review it, ask for changes or merge it in `main` |
 | Check the main branch | Script | Does the final check again, in `main` |
 | Finish | Script | Moves the card to Done, comments what the whole feature used and shows the summary |
 
@@ -73,11 +73,18 @@ It builds one feature in a new repository, from a card of the board to the last 
 | `true`, the default | The base and the parts go to `feature/<run>`, such as `feature/rse-30-1`. One last pull request takes the whole feature to the main branch |
 | `false` | Each one goes to the main branch |
 
-With it, nothing of an unfinished feature is in the main branch, and one merge brings all of it. The script creates the branch and opens the pull requests, and only you merge. You can use a squash in any of them.
+With it, nothing of an unfinished feature is in the main branch, and one merge brings all of it. You can use a squash in the last one.
 
-To change something before the last merge, send it to the branch of the feature. The script checks the main branch after that merge, so your change is checked too.
+| `git.mergeParts` | Who merges the base and the parts |
+| :- | :- |
+| `true`, the default | The script, after its own check passes. You review the whole feature in the last pull request, and can ask for changes there |
+| `false` | You, one by one. The steps are then called "Review", and not "Merge" |
 
-The choice is in [the settings](../../config/README.md). A run keeps the one it started with.
+The script only merges into the branch of the feature, and only the commit that it checked. **Only you merge in the main branch.** If GitHub refuses a merge, the script shows why and waits for you.
+
+When you ask for changes in the last pull request, the agent that built the last part makes them. They go through the same check and a new pull request to the branch of the feature. You can also send a change to that branch yourself. The script checks the main branch after the last merge, so your change is checked too.
+
+Both choices are in [the settings](../../config/README.md). A run keeps the ones it started with. Without the branch of the feature, you merge everything.
 
 ## When it does not go as planned
 
@@ -123,6 +130,10 @@ It is a comment, and not in the text of the card, because the script compares th
 
 ## Weak points
 
+- With `git.mergeParts`, you only see the code at the end. A mistake in an early part is found after the others were built on it, and the last pull request is bigger to review.
+- The changes you ask for at the end go to the agent of the last part, which knows less about the others.
+- The script does not wait for the CI of the project before it merges a part.
+- A title of up to 60 characters can still be a bad title. The script only counts.
 - If the main branch changes during a long feature, the last pull request can have conflicts, and you solve them on GitHub. The script does not bring the changes of the main branch to the branch of the feature.
 - The problems with the other work of the main branch only appear after the last merge, when the script checks it. The CI of the project, if it has one, can find them before.
 - The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
@@ -134,7 +145,7 @@ It is a comment, and not in the text of the card, because the script compares th
 - More parts can go to the most capable model, which costs more.
 
 - It only creates new repositories, and only in Python. It cannot add a second feature to a project that exists.
-- The parts are built one at a time, and each one waits for your merge.
+- The parts are built one at a time.
 - Both agents of a part can read the spec in the same wrong way, and then the tests accept the mistake.
 - The check has no network, so code that needs it is only tested with a fake one.
 

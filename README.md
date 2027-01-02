@@ -198,10 +198,10 @@ After the installation, open Claude Code in any folder and ask to build a featur
 1. **Ask:** describe the feature in the chat, starting from a card. The agent interviews you and writes a spec with acceptance criteria in the card.
 2. **Approve the spec:** no code is written before this. The script takes over from here and reports each step in the chat.
 3. **Choose the design:** an agent proposes two options and recommends one. You pick.
-4. **Review the base:** the script creates a private repository, and an agent sets up the minimal project with lint and tests. It arrives as its own pull request.
+4. **Create the project:** the script creates a private repository, and an agent sets up the minimal project with lint and tests. It is the first pull request in the branch of the feature.
 5. **See the parts:** an agent splits the feature into small parts. Each one becomes a subtask in the board with its own model.
-6. **Review each part:** one agent writes the acceptance tests and another implements the part without seeing them. The script checks it and opens a pull request. You merge it and say so in the chat, and only then does the next part start.
-7. **Merge the whole feature:** the parts are gathered in a branch of the feature. The script checks every acceptance criterion there and opens one last pull request, which takes everything to `main`. You can [turn this off](config/README.md), and then each part goes to `main`.
+6. **Build each part:** one agent writes the acceptance tests and another implements the part without seeing them. The script checks it and opens a pull request. Then it merges the part in the branch of the feature and starts the next one. You can [review and merge each part yourself](config/README.md) instead.
+7. **Review the whole feature:** the script checks every acceptance criterion in the branch of the feature and opens one last pull request. You review it, ask for changes or merge it, and it takes everything to `main`. Only you merge there. You can [turn the branch off](config/README.md), and then you merge each part in `main`.
 8. **Finish:** the script checks `main`, moves the card to Done and shows the time, the failed checks and the estimated spending.
 
 Each card also gets a comment with the tokens and an estimate in dollars: a part after its merge, and the feature at the end, with the total. The estimate comes from Claude Code. With a subscription, it is not what you pay.

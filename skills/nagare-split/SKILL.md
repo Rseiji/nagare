@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Split
 
-Split the feature into parts. Each one becomes a pull request that a person reviews, and the next only starts after that person merges it. Do not write code.
+Split the feature into parts. Each one becomes a pull request, and the next only starts after it is merged. Do not write code.
 
 ## How to split
 
@@ -18,7 +18,7 @@ Split the feature into parts. Each one becomes a pull request that a person revi
 
 ## What to give for each part
 
-- **title:** a short sentence that says what will work after it.
+- **title:** what will work after it, in at most 60 characters, such as "Count the words of a file". It is the title of the card and of the pull request, so leave the details for the description.
 - **description:** what to build, in which modules, and what is left for later parts. Another agent implements it and sees only this text, the spec and the design.
 - **criteria:** the numbers of the acceptance criteria that this part completes. Every criterion of the spec must be in exactly one part: the one in which it starts to hold in full. Every part completes at least one.
 - **modules:** the files or packages that this part creates or changes, with the names of the design. Every module of the design must be in at least one part. Leave out new files of tests and documents, such as the `README.md`. Put an old test or a setting here if the part has to change it.

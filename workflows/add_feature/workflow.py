@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from workflows.add_feature.existing_python import ExistingPython, needs_approval
-from workflows.engine import board_factory, git
+from workflows.engine import board_factory, config, git
 from workflows.engine.board import Board, Stage
+from workflows.engine.config import Branches
 from workflows.engine.flow import (
     Ask,
     Context,
@@ -25,7 +26,7 @@ from workflows.engine.flow import (
 from workflows.engine.github import NEEDS as GITHUB_NEEDS
 from workflows.engine.github import GitHub
 from workflows.new_feature import levels, spec
-from workflows.new_feature.workflow import NewFeature, skill, wants_feature_branch
+from workflows.new_feature.workflow import NewFeature, skill, user_branches
 
 MAX_DIFF = 6000
 """How much of a change the question shows. The pull request has all of it."""
@@ -67,7 +68,7 @@ class AddFeature(NewFeature):
 
     def _needs(self) -> tuple[tuple[str, str], ...]:
         """What it does outside. The names of the board depend on the one that is configured."""
-        return (*board_factory.needs(), *GITHUB_NEEDS)
+        return (*board_factory.needs(), *GITHUB_NEEDS, *self._merges())
 
     def _steps(self, results: dict[str, Any]) -> list[Step]:
         return [
@@ -232,10 +233,10 @@ def build(
     board: Callable[[], Board],
     github: GitHub,
     project: Project,
-    feature_branch: Callable[[], bool] = lambda: True,
+    branches: Callable[[], Branches] = config.branches,
 ) -> Workflow:
     """Create the workflow. `board` opens the connection when a step needs it."""
-    return AddFeature(board, github, project, feature_branch).workflow()
+    return AddFeature(board, github, project, branches).workflow()
 
 
 def _allows(decision: dict[str, Any], change: str) -> bool:
@@ -282,4 +283,4 @@ def _describe_check(facts: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-WORKFLOW = build(board_factory.connect, GitHub(), ExistingPython(), wants_feature_branch)
+WORKFLOW = build(board_factory.connect, GitHub(), ExistingPython(), user_branches)

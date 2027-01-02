@@ -41,7 +41,8 @@
     "fix": "standard"
   },
   "git": {
-    "featureBranch": true
+    "featureBranch": true,
+    "mergeParts": true
   },
   "limits": {
     "budgetUsd": 20.0,

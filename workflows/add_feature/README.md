@@ -6,7 +6,7 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
 
 ## The flow
 
-🙋 is where it stops and waits for you. ★ is what `new-feature` does not have. ◆ is only with [the branch of the feature](../new_feature/README.md#the-branch-of-the-feature), which is on by default.
+🙋 is where it stops and waits for you. 🔀 is where the script merges, or you with `git.mergeParts` off. ★ is what `new-feature` does not have. ◆ is only with [the branch of the feature](../new_feature/README.md#the-branch-of-the-feature), which is on by default.
 
 ```
  Card
@@ -35,7 +35,7 @@ It uses most steps of [`new-feature`](../new_feature/README.md). What changes is
  │  the script checks it, with the old tests too ★ │
  │  (up to 2 corrections)                          │
  │      ↓                                          │
- │  pull request ──────── 🙋 you merge it          │
+ │  pull request 🔀                                │
  │      ↓                                          │
  │  comment in its card, with what it used         │
  └─────────────────────────────────────────────────┘
@@ -85,7 +85,7 @@ The script refuses a project that is not in Python, that is archived, where you 
 
 - If the main branch changes during a long feature, the last pull request can have conflicts, and you solve them on GitHub. The script does not bring the changes of the main branch to the branch of the feature.
 - The problems with the other work of the main branch only appear after the last merge, when the script checks it. The CI of the project, if it has one, can find them before.
-- The CI of the project may only run in pull requests to the main branch. Then it runs for the whole feature, and not for each part.
+- The CI of the project may only run in pull requests to the main branch. Then it runs for the whole feature, and not for each part. When it does run for a part, the script does not wait for it before the merge.
 - The dollars in the cards are an estimate of Claude Code. With a subscription, they are not what you pay. A call that passed the time limit records no usage, so the real use can be higher.
 - It is only as safe as the old tests. In a project with few tests, the feature can break something and nobody notices.
 - The check has no network and no database, so the old tests that need them are left out.
